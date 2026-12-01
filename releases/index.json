@@ -156,7 +156,7 @@
       "sourceDirectory": "plugins/remotes/notion.json",
       "kind": "managed-remote-mcp",
       "publicationEligible": true,
-      "reason": "Owner-authorized read-only 1.0.3 source from consented tools/list capture with independent source and authority review approved; production acceptance remains pending"
+      "reason": "Owner-authorized 1.0.4 source from consented 2026-12-01 tools/list capture: seven reads and seven approval-gated writes; independent source and authority review approved; publish after the application accepts anyOf, allOf and propertyNames; production acceptance remains pending"
     },
     {
       "sourceDirectory": "plugins/remotes/resend.json",
