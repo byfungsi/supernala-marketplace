@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "pluginVersionId": "supernala-public:supernala:amp-api@1.0.0",
+  "catalogSnapshotId": "amp-api-catalog-v1",
+  "providerRegistrationId": "amp-api-v1",
+  "credential": {
+    "field": "token",
+    "label": "Amp access token",
+    "minimumLength": 8,
+    "maximumLength": 512,
+    "displayLabel": "Amp",
+    "securityScheme": "bearerToken"
+  },
+  "authStrategy": {
+    "schemaVersion": 1,
+    "profile": "api-key",
+    "providerRegistrationId": "amp-api-v1",
+    "fields": [
+      {
+        "key": "token",
+        "label": "Amp access token",
+        "secret": true,
+        "minimumLength": 8,
+        "maximumLength": 512
+      }
+    ],
+    "delivery": [
+      {
+        "kind": "header",
+        "field": "token",
+        "headerName": "Authorization",
+        "encoding": "bearer"
+      }
+    ],
+    "verification": {
+      "kind": "https-json",
+      "endpoint": "https://ampcode.com/api/v2/actor",
+      "expectedStatus": 200,
+      "maximumResponseBytes": 65536,
+      "maximumJsonDepth": 12,
+      "maximumObjectKeys": 1024
+    },
+    "identity": {
+      "kind": "opaque-connection",
+      "displayLabel": "Amp"
+    },
+    "resources": {
+      "kind": "none"
+    }
+  },
+  "operations": [
+    {
+      "operationId": "v2_actor_get",
+      "toolId": "amp.get_actor",
+      "title": "Get the connected Amp user and token scopes",
+      "classification": "read",
+      "defaultPolicy": "allow",
+      "maximumOutputBytes": 65536
+    },
+    {
+      "operationId": "v2_user_threads_list",
+      "toolId": "amp.list_threads",
+      "title": "List your Amp threads",
+      "classification": "read",
+      "defaultPolicy": "allow",
+      "maximumOutputBytes": 262144
+    },
+    {
+      "operationId": "v2_threads_metadata_get",
+      "toolId": "amp.get_thread",
+      "title": "Get an Amp thread and its agent state",
+      "classification": "read",
+      "defaultPolicy": "allow",
+      "maximumOutputBytes": 262144
+    },
+    {
+      "operationId": "v2_threads_messages_list",
+      "toolId": "amp.list_thread_messages",
+      "title": "Read an Amp thread's messages",
+      "classification": "read",
+      "defaultPolicy": "allow",
+      "maximumOutputBytes": 1048576
+    },
+    {
+      "operationId": "v2_threads_create",
+      "toolId": "amp.create_thread",
+      "title": "Start an Amp thread in a project",
+      "classification": "write",
+      "defaultPolicy": "require-approval",
+      "maximumOutputBytes": 65536
+    },
+    {
+      "operationId": "v2_threads_messages_create",
+      "toolId": "amp.post_thread_message",
+      "title": "Send a follow-up message to an Amp thread",
+      "classification": "write",
+      "defaultPolicy": "require-approval",
+      "maximumOutputBytes": 65536
+    }
+  ],
+  "status": "reviewed-publishable",
+  "marketplaceId": "supernala-public",
+  "publisherNamespace": "supernala",
+  "pluginSlug": "amp-api",
+  "version": "1.0.0",
+  "name": "Amp (access token)",
+  "description": "Amp External API with your personal access token: list your threads, read a thread's state and messages, start a thread in a project and send follow-up messages. Threads run as you, with your access and Amp credits.",
+  "license": "LicenseRef-Provider-Service"
+}

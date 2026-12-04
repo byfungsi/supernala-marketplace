@@ -1,0 +1,290 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Amp External API (Supernala selection)",
+    "version": "v2",
+    "description": "A reviewed selection of the Amp External API (https://ampcode.com/api/v2/openapi.json): the operations that accept a personal access token. Reads of the connected actor, the Owner's threads, thread metadata and messages; creating a thread and posting a follow-up message."
+  },
+  "servers": [
+    {
+      "url": "https://ampcode.com"
+    }
+  ],
+  "security": [
+    {
+      "bearerToken": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Amp personal access token"
+      }
+    }
+  },
+  "paths": {
+    "/api/v2/actor": {
+      "get": {
+        "summary": "Get Actor",
+        "description": "Return the connected Amp user's actor ID and type and the scopes granted to this access token. Does not return workspace data.",
+        "operationId": "v2_actor_get",
+        "tags": ["Meta"],
+        "security": [
+          {
+            "bearerToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v2/user/threads": {
+      "get": {
+        "summary": "List User Threads",
+        "description": "List the threads the token owner created, most recently updated first: their personal threads and their threads in workspaces they still belong to (only that workspace's threads for a workspace-scoped token). Archived and empty threads are left out; threads others shared are not listed but can be read by ID. Contents fields need the 'amp.api:threads.contents:read' scope. Pages are offsets at request time, so dedupe by `id`.",
+        "operationId": "v2_user_threads_list",
+        "tags": ["Threads"],
+        "security": [
+          {
+            "bearerToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "required": false,
+            "description": "Maximum number of results to return.",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "required": false,
+            "description": "Cursor for pagination to get the next set of results.",
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v2/threads/{threadID}/metadata": {
+      "get": {
+        "description": "Get one thread by ID (\"T-...\"): title, creator (`creatorUserID`), labels and agent state (`agentState`). Poll `agentState.state` until it is `idle` to follow a thread you started or messaged. Reads the threads the token owner sees in their own thread lists, including threads shared with them in their workspaces. Contents fields need the 'amp.api:threads.contents:read' scope.",
+        "operationId": "v2_threads_metadata_get",
+        "tags": ["Threads"],
+        "security": [
+          {
+            "bearerToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "description": "ID of the target thread, with the format \"T-...\".",
+            "name": "threadID",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v2/threads/{threadID}/messages": {
+      "get": {
+        "description": "Get a thread's messages, oldest first, paged with `limit` and `cursor`. Needs the 'amp.api:threads.contents:read' scope. Reads the threads the token owner sees in their own thread lists.",
+        "operationId": "v2_threads_messages_list",
+        "tags": ["Threads"],
+        "security": [
+          {
+            "bearerToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "description": "ID of the target thread, with the format \"T-...\".",
+            "name": "threadID",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "required": false,
+            "description": "Maximum number of results to return.",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "required": false,
+            "description": "Cursor for pagination to get the next set of results.",
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "summary": "Post Thread Message",
+        "description": "Send a follow-up user message to one of the token owner's own threads; the agent answers with the conversation so far as context, as the token owner and with their Amp credits. If the agent is working, the message waits until its current turn ends, or pass `steer: true` to deliver it into the running turn. Needs the 'amp.api:threads:write' scope. Poll get_thread until `agentState.state` is `idle`, then read the reply after `messageID` with list_thread_messages.",
+        "operationId": "v2_threads_messages_create",
+        "tags": ["Threads"],
+        "security": [
+          {
+            "bearerToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "description": "ID of the target thread, with the format \"T-...\".",
+            "name": "threadID",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000000,
+                    "description": "Text of the user message. The agent answers it with the conversation so far as context."
+                  },
+                  "steer": {
+                    "type": "boolean",
+                    "description": "When the agent is working, deliver the message into its current turn at the next opportunity instead of queuing it after the turn. Has no effect when the agent is idle."
+                  }
+                },
+                "required": ["message"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v2/threads": {
+      "post": {
+        "summary": "Create Thread",
+        "description": "Start a thread in an Amp project and send its first user message; the agent starts working on it immediately and keeps working after the response returns. `project` is a project ID or namespace/name the token owner can use. The thread is owned by the token owner and runs as them, with their access, credentials and Amp credits. Needs the 'amp.api:threads:write' scope. Follow it with get_thread and list_thread_messages.",
+        "operationId": "v2_threads_create",
+        "tags": ["Threads"],
+        "security": [
+          {
+            "bearerToken": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string",
+                    "description": "Project to start the thread in. Accepts a project ID (UUID) or namespace/name (case insensitive). The token owner must be able to use the project: their own project, or a project of a workspace they belong to. The thread belongs to the project’s workspace, or to no workspace for a personal project."
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000000,
+                    "description": "Text of the first user message. The agent starts working on it immediately."
+                  },
+                  "agentMode": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "description": "Agent mode key, such as medium. Must be a mode the token owner can use in the project. Omit for the default mode."
+                  },
+                  "labels": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": "Labels to attach to the thread, at most 20. Names are lowercased and must be alphanumeric with hyphens."
+                  },
+                  "orbProvider": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "Orb provider to run the thread on: `builtin` for Amp’s built-in orbs, or the name or config ID (UUID) of a self-hosted orb provider. Omit to use the project or owner default. Fails instead of falling back if the requested provider is unavailable or unauthorized. A workspace-scoped personal access token can select only `builtin` (when allowed) or providers owned by that workspace, never personal providers. A Sign in with Amp token can select only `builtin` (when allowed) or providers owned by the application’s workspace, never personal providers."
+                  },
+                  "orbSize": {
+                    "type": "string",
+                    "description": "Orb size or orb type override. For Amp’s built-in orbs, one of `a1.tiny`, `a1.small`, `a1.medium`, `a1.large`, `a1.xxlarge`, or `a1.3xlarge`. For a self-hosted orb provider, one of the orb type names configured on that provider. Omit to use the project or provider default. Fails if the requested size or type is not valid for the resolved provider."
+                  },
+                  "spaceID": {
+                    "type": "string",
+                    "description": "Space ID (for example `T-...`) to create the thread in. The token owner must own the Space or be able to contribute to it while its multiplayer is active, the Space must not be archived, and it must belong to the same workspace as the project (or neither for a personal project). The new thread follows the Space’s sharing and active multiplayer window (service accounts with Members Can Drive Threads on get no-limit multiplayer)."
+                  },
+                  "orbSandbox": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "description": "Sandbox profile to run the orb in: `isolated`, `internet`, or the ID or name of a profile the token owner can use, such as one of their workspace’s. The profile limits the orb’s network, secrets, and server tools. If the profile is unknown or sandboxes are not available to the token owner, the request fails and no thread starts. Omit to run an unsandboxed orb."
+                  }
+                },
+                "required": ["project", "message"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    }
+  }
+}

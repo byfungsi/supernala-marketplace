@@ -1,0 +1,430 @@
+{
+  "schemaVersion": 1,
+  "identity": {
+    "marketplaceId": "supernala-public",
+    "publisherNamespace": "supernala",
+    "pluginSlug": "amp-api",
+    "semanticVersion": "1.0.0"
+  },
+  "reviewId": "amp-api-1.0.0-rest-access-token-v1",
+  "reviewer": "Claude Code agent source and authority review; Owner approval is the merge of this file",
+  "reviewedAt": 1796355048392,
+  "sourceInputDigest": "080256d0ae105d7f14fe688064d2cde8a9d9e70b7a32133e9b1f5e22330a2d1c",
+  "artifactDigest": "7f7a306f250571060153aee3145a91f01a509d46af91588962e59e76902574a9",
+  "authentication": {
+    "kind": "none"
+  },
+  "authStrategy": {
+    "schemaVersion": 1,
+    "profile": "api-key",
+    "providerRegistrationId": "amp-api-v1",
+    "fields": [
+      {
+        "key": "token",
+        "label": "Amp access token",
+        "secret": true,
+        "minimumLength": 8,
+        "maximumLength": 512
+      }
+    ],
+    "delivery": [
+      {
+        "kind": "header",
+        "field": "token",
+        "headerName": "Authorization",
+        "encoding": "bearer"
+      }
+    ],
+    "verification": {
+      "kind": "https-json",
+      "endpoint": "https://ampcode.com/api/v2/actor",
+      "expectedStatus": 200,
+      "maximumResponseBytes": 65536,
+      "maximumJsonDepth": 12,
+      "maximumObjectKeys": 1024
+    },
+    "identity": {
+      "kind": "opaque-connection",
+      "displayLabel": "Amp"
+    },
+    "resources": {
+      "kind": "none"
+    }
+  },
+  "catalogDigest": "f47dca8802590ac347e8613e1e9df6930a5b40919fa4a72b335dcb8903bdae9f",
+  "configDigest": "23542ea5e9d621ef4adc58cf4740ef4bd4a36fc20a0786bd129cb487d782d6c3",
+  "provenanceDigest": "fa3391c45759c6d03594191fa847e2de28da64b368a9d45bb72da653c4cdaa46",
+  "authorityBeforeIdentity": null,
+  "authorityBeforeReleaseDigest": null,
+  "authorityBefore": {
+    "runtimeKind": "managed-openapi",
+    "openApiBindings": [],
+    "authenticationKind": "none",
+    "requestedScopes": [],
+    "endpoint": null,
+    "endpointRegistrationId": null,
+    "providerRegistrationId": null,
+    "providerDefinitionDigest": null,
+    "authStrategy": null,
+    "tools": [],
+    "allowedHosts": [],
+    "config": []
+  },
+  "authorityBeforeDigest": "b98d01227e1a4dcc71b9940e1212f70f379351fcc2cf27fae9ca06e8045c6b19",
+  "authorityAfter": {
+    "runtimeKind": "managed-openapi",
+    "openApiBindings": [
+      {
+        "toolId": "amp.create_thread",
+        "method": "POST",
+        "origin": "https://ampcode.com",
+        "pathTemplate": "/api/v2/threads",
+        "parameters": [],
+        "body": "application/json",
+        "bodyRequired": false,
+        "authentication": "connection"
+      },
+      {
+        "toolId": "amp.get_actor",
+        "method": "GET",
+        "origin": "https://ampcode.com",
+        "pathTemplate": "/api/v2/actor",
+        "parameters": [],
+        "body": "none",
+        "bodyRequired": false,
+        "authentication": "connection"
+      },
+      {
+        "toolId": "amp.get_thread",
+        "method": "GET",
+        "origin": "https://ampcode.com",
+        "pathTemplate": "/api/v2/threads/{threadID}/metadata",
+        "parameters": [
+          {
+            "name": "threadID",
+            "location": "path",
+            "required": true
+          }
+        ],
+        "body": "none",
+        "bodyRequired": false,
+        "authentication": "connection"
+      },
+      {
+        "toolId": "amp.list_thread_messages",
+        "method": "GET",
+        "origin": "https://ampcode.com",
+        "pathTemplate": "/api/v2/threads/{threadID}/messages",
+        "parameters": [
+          {
+            "name": "threadID",
+            "location": "path",
+            "required": true
+          },
+          {
+            "name": "limit",
+            "location": "query",
+            "required": false
+          },
+          {
+            "name": "cursor",
+            "location": "query",
+            "required": false
+          }
+        ],
+        "body": "none",
+        "bodyRequired": false,
+        "authentication": "connection"
+      },
+      {
+        "toolId": "amp.list_threads",
+        "method": "GET",
+        "origin": "https://ampcode.com",
+        "pathTemplate": "/api/v2/user/threads",
+        "parameters": [
+          {
+            "name": "limit",
+            "location": "query",
+            "required": false
+          },
+          {
+            "name": "cursor",
+            "location": "query",
+            "required": false
+          }
+        ],
+        "body": "none",
+        "bodyRequired": false,
+        "authentication": "connection"
+      },
+      {
+        "toolId": "amp.post_thread_message",
+        "method": "POST",
+        "origin": "https://ampcode.com",
+        "pathTemplate": "/api/v2/threads/{threadID}/messages",
+        "parameters": [
+          {
+            "name": "threadID",
+            "location": "path",
+            "required": true
+          }
+        ],
+        "body": "application/json",
+        "bodyRequired": false,
+        "authentication": "connection"
+      }
+    ],
+    "authenticationKind": "api-key",
+    "requestedScopes": [],
+    "endpoint": null,
+    "endpointRegistrationId": null,
+    "providerRegistrationId": "amp-api-v1",
+    "providerDefinitionDigest": null,
+    "authStrategy": {
+      "schemaVersion": 1,
+      "profile": "api-key",
+      "providerRegistrationId": "amp-api-v1",
+      "fields": [
+        {
+          "key": "token",
+          "label": "Amp access token",
+          "secret": true,
+          "minimumLength": 8,
+          "maximumLength": 512
+        }
+      ],
+      "delivery": [
+        {
+          "kind": "header",
+          "field": "token",
+          "headerName": "Authorization",
+          "encoding": "bearer"
+        }
+      ],
+      "verification": {
+        "kind": "https-json",
+        "endpoint": "https://ampcode.com/api/v2/actor",
+        "expectedStatus": 200,
+        "maximumResponseBytes": 65536,
+        "maximumJsonDepth": 12,
+        "maximumObjectKeys": 1024
+      },
+      "identity": {
+        "kind": "opaque-connection",
+        "displayLabel": "Amp"
+      },
+      "resources": {
+        "kind": "none"
+      }
+    },
+    "tools": [
+      {
+        "id": "amp.create_thread",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "body": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string",
+                  "description": "Project to start the thread in. Accepts a project ID (UUID) or namespace/name (case insensitive). The token owner must be able to use the project: their own project, or a project of a workspace they belong to. The thread belongs to the project’s workspace, or to no workspace for a personal project."
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000000,
+                  "description": "Text of the first user message. The agent starts working on it immediately."
+                },
+                "agentMode": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "description": "Agent mode key, such as medium. Must be a mode the token owner can use in the project. Omit for the default mode."
+                },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": "Labels to attach to the thread, at most 20. Names are lowercased and must be alphanumeric with hyphens."
+                },
+                "orbProvider": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "description": "Orb provider to run the thread on: `builtin` for Amp’s built-in orbs, or the name or config ID (UUID) of a self-hosted orb provider. Omit to use the project or owner default. Fails instead of falling back if the requested provider is unavailable or unauthorized. A workspace-scoped personal access token can select only `builtin` (when allowed) or providers owned by that workspace, never personal providers. A Sign in with Amp token can select only `builtin` (when allowed) or providers owned by the application’s workspace, never personal providers."
+                },
+                "orbSize": {
+                  "type": "string",
+                  "description": "Orb size or orb type override. For Amp’s built-in orbs, one of `a1.tiny`, `a1.small`, `a1.medium`, `a1.large`, `a1.xxlarge`, or `a1.3xlarge`. For a self-hosted orb provider, one of the orb type names configured on that provider. Omit to use the project or provider default. Fails if the requested size or type is not valid for the resolved provider."
+                },
+                "spaceID": {
+                  "type": "string",
+                  "description": "Space ID (for example `T-...`) to create the thread in. The token owner must own the Space or be able to contribute to it while its multiplayer is active, the Space must not be archived, and it must belong to the same workspace as the project (or neither for a personal project). The new thread follows the Space’s sharing and active multiplayer window (service accounts with Members Can Drive Threads on get no-limit multiplayer)."
+                },
+                "orbSandbox": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "description": "Sandbox profile to run the orb in: `isolated`, `internet`, or the ID or name of a profile the token owner can use, such as one of their workspace’s. The profile limits the orb’s network, secrets, and server tools. If the profile is unknown or sandboxes are not available to the token owner, the request fails and no thread starts. Omit to run an unsandboxed orb."
+                }
+              },
+              "required": ["project", "message"],
+              "additionalProperties": false
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "amp.get_actor",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "amp.get_thread",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "object",
+              "properties": {
+                "threadID": {
+                  "type": "string"
+                }
+              },
+              "required": ["threadID"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["path"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "amp.list_thread_messages",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "object",
+              "properties": {
+                "threadID": {
+                  "type": "string"
+                }
+              },
+              "required": ["threadID"],
+              "additionalProperties": false
+            },
+            "query": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100
+                },
+                "cursor": {
+                  "type": "string",
+                  "maxLength": 4096
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "required": ["path"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "amp.list_threads",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100
+                },
+                "cursor": {
+                  "type": "string",
+                  "maxLength": 4096
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "amp.post_thread_message",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "object",
+              "properties": {
+                "threadID": {
+                  "type": "string"
+                }
+              },
+              "required": ["threadID"],
+              "additionalProperties": false
+            },
+            "body": {
+              "type": "object",
+              "properties": {
+                "message": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000000,
+                  "description": "Text of the user message. The agent answers it with the conversation so far as context."
+                },
+                "steer": {
+                  "type": "boolean",
+                  "description": "When the agent is working, deliver the message into its current turn at the next opportunity instead of queuing it after the turn. Has no effect when the agent is idle."
+                }
+              },
+              "required": ["message"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["path"],
+          "additionalProperties": false
+        }
+      }
+    ],
+    "allowedHosts": ["ampcode.com"],
+    "config": []
+  },
+  "authorityDigest": "c433acab302aada8961c49f01193248dc5021e82788cdfa2e174fd498df4899c",
+  "authorityDiffDigest": "c627988252eda38fa0344fb709f795f81716a403eee958e3163bb129e1b4d296",
+  "releaseDigest": "d6e085c1a61a80f8b310bf1b935e90848985815c03a116f94114880ab84509e7",
+  "decision": "approved"
+}
