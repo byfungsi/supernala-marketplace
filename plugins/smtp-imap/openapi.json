@@ -1,0 +1,479 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Email (IMAP & SMTP)",
+    "version": "1.0.0",
+    "description": "Supernala's mail adapter. It signs in to the connected mailbox's own IMAP and SMTP servers over TLS for each call and keeps nothing between calls. The origin is answered inside Supernala and never leaves it."
+  },
+  "servers": [
+    {
+      "url": "https://mail.adapter.supernala.invalid"
+    }
+  ],
+  "security": [
+    {
+      "mailPassword": [],
+      "mailAddress": [],
+      "imapServer": [],
+      "smtpServer": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "mailPassword": {
+        "type": "http",
+        "scheme": "basic",
+        "description": "Mailbox username and app password"
+      },
+      "mailAddress": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-mail-address",
+        "description": "The mailbox's email address, used as the sender"
+      },
+      "imapServer": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-mail-imap-server",
+        "description": "IMAP server host and port"
+      },
+      "smtpServer": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-mail-smtp-server",
+        "description": "SMTP server host and port"
+      }
+    }
+  },
+  "paths": {
+    "/v1/account": {
+      "get": {
+        "operationId": "getAccount",
+        "summary": "Check the mail account",
+        "description": "Sign in to the connected mailbox's IMAP and SMTP servers and report the address, servers and whether the server can move messages. Use it to confirm the connection works.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/folders": {
+      "get": {
+        "operationId": "listFolders",
+        "summary": "List folders",
+        "description": "List every folder with its role (inbox, sent, drafts, trash, junk, archive, all, flagged or null) and whether it can hold messages. With counts=true, also the message and unread counts of up to 25 folders. Use the exact names it returns in other tools.",
+        "parameters": [
+          {
+            "name": "counts",
+            "in": "query",
+            "required": false,
+            "description": "Also return message and unread counts (slower).",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/messages": {
+      "get": {
+        "operationId": "searchMessages",
+        "summary": "Search messages",
+        "description": "Search one folder (INBOX by default), newest first, and return message summaries: id, from, to, cc, subject, date, unread, flagged, answered, size and hasAttachments. Filters combine (all must match); text searches headers and body. Returns total matches and, when more remain, nextBeforeId to pass as beforeId for the next page. Reading results never marks mail read.",
+        "parameters": [
+          {
+            "name": "folder",
+            "in": "query",
+            "required": false,
+            "description": "Folder name exactly as list_folders returns it, such as INBOX or Archive/2026. Defaults to INBOX.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          {
+            "name": "text",
+            "in": "query",
+            "required": false,
+            "description": "Words anywhere in the message.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "Sender name or address contains this.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Recipient name or address contains this.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          {
+            "name": "subject",
+            "in": "query",
+            "required": false,
+            "description": "Subject contains this.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "description": "Only messages on or after this date, YYYY-MM-DD.",
+            "schema": {
+              "type": "string",
+              "minLength": 10,
+              "maxLength": 10
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Only messages before this date, YYYY-MM-DD.",
+            "schema": {
+              "type": "string",
+              "minLength": 10,
+              "maxLength": 10
+            }
+          },
+          {
+            "name": "newerThanDays",
+            "in": "query",
+            "required": false,
+            "description": "Only messages from the last this many days.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3650
+            }
+          },
+          {
+            "name": "unread",
+            "in": "query",
+            "required": false,
+            "description": "true for unread only, false for read only.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "flagged",
+            "in": "query",
+            "required": false,
+            "description": "true for flagged only, false for unflagged only.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many summaries to return, 1 to 50 (default 20).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          },
+          {
+            "name": "beforeId",
+            "in": "query",
+            "required": false,
+            "description": "nextBeforeId from the previous page, to continue with older messages.",
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 21
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/messages/{id}": {
+      "get": {
+        "operationId": "getMessage",
+        "summary": "Read a message",
+        "description": "Read one message in full: from, to, cc, replyTo, subject, date, Message-ID, its text (HTML converted to text, capped at maxBodyChars with textTruncated), a snippet and its attachments' names, types and sizes (attachment contents are not returned). Reading does not mark it read.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Message id from search_messages, such as 1700000000.42 (the folder's UIDVALIDITY, a dot, the message UID). Use it with the same folder it was found in.",
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 21
+            }
+          },
+          {
+            "name": "folder",
+            "in": "query",
+            "required": false,
+            "description": "Folder name exactly as list_folders returns it, such as INBOX or Archive/2026. Defaults to INBOX.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          {
+            "name": "maxBodyChars",
+            "in": "query",
+            "required": false,
+            "description": "Most characters of text to return, 200 to 100000 (default 20000).",
+            "schema": {
+              "type": "integer",
+              "minimum": 200,
+              "maximum": 100000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/messages/send": {
+      "post": {
+        "operationId": "sendMessage",
+        "summary": "Send or reply",
+        "description": "Send a plain-text email (optionally with an HTML version) from the connected address through its SMTP server. To reply in the same thread, pass replyTo with the original's id (and folder): the subject defaults to Re: and the recipient to the original sender, threading headers are set and the original is marked answered. A copy is saved to the Sent folder unless saveToSent is false. If any recipient is refused nothing is sent. If the result is uncertain, check the Sent folder before sending again.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["text"],
+                "properties": {
+                  "to": {
+                    "type": "array",
+                    "description": "Recipient addresses, such as ada@example.com. May be omitted when replying.",
+                    "maxItems": 50,
+                    "items": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 254
+                    }
+                  },
+                  "cc": {
+                    "type": "array",
+                    "description": "Copy addresses.",
+                    "maxItems": 50,
+                    "items": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 254
+                    }
+                  },
+                  "bcc": {
+                    "type": "array",
+                    "description": "Blind copy addresses.",
+                    "maxItems": 50,
+                    "items": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 254
+                    }
+                  },
+                  "subject": {
+                    "type": "string",
+                    "maxLength": 900,
+                    "description": "Subject. Required unless replying."
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200000,
+                    "description": "The message as plain text."
+                  },
+                  "html": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500000,
+                    "description": "Optional HTML version of the same message."
+                  },
+                  "fromName": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Sender display name, such as Ada Lovelace."
+                  },
+                  "replyTo": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["id"],
+                    "description": "The message this replies to.",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 21,
+                        "description": "Message id from search_messages."
+                      },
+                      "folder": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300,
+                        "description": "Folder of that message (default INBOX)."
+                      }
+                    }
+                  },
+                  "saveToSent": {
+                    "type": "boolean",
+                    "description": "Save a copy in the Sent folder (default true). Set false if the provider already saves sent mail."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/messages/{id}/flags": {
+      "post": {
+        "operationId": "setFlags",
+        "summary": "Mark read or flagged",
+        "description": "Mark one message read or unread (seen) and flagged or unflagged. Returns its new state.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Message id from search_messages, such as 1700000000.42 (the folder's UIDVALIDITY, a dot, the message UID). Use it with the same folder it was found in.",
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 21
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "folder": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300,
+                    "description": "Folder of the message (default INBOX)."
+                  },
+                  "seen": {
+                    "type": "boolean",
+                    "description": "true marks it read, false unread."
+                  },
+                  "flagged": {
+                    "type": "boolean",
+                    "description": "true flags it, false removes the flag."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/messages/{id}/move": {
+      "post": {
+        "operationId": "moveMessage",
+        "summary": "Move a message",
+        "description": "Move one message to another existing folder, such as Archive or the trash folder from list_folders. Nothing is deleted permanently. The message gets a new id in its new folder; search there to find it.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Message id from search_messages, such as 1700000000.42 (the folder's UIDVALIDITY, a dot, the message UID). Use it with the same folder it was found in.",
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 21
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["destination"],
+                "properties": {
+                  "folder": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300,
+                    "description": "Folder the message is in now (default INBOX)."
+                  },
+                  "destination": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300,
+                    "description": "Folder to move it to, exactly as list_folders returns it."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    }
+  }
+}

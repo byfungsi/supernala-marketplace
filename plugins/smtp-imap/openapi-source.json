@@ -1,0 +1,163 @@
+{
+  "schemaVersion": 1,
+  "pluginVersionId": "supernala-public:supernala:smtp-imap@1.0.0",
+  "catalogSnapshotId": "smtp-imap-catalog-v1",
+  "providerRegistrationId": "mail-imap-smtp-v1",
+  "credential": {
+    "field": "password",
+    "label": "App password",
+    "minimumLength": 1,
+    "maximumLength": 512,
+    "displayLabel": "Email account",
+    "securityScheme": "mailPassword"
+  },
+  "authStrategy": {
+    "schemaVersion": 1,
+    "profile": "api-key",
+    "providerRegistrationId": "mail-imap-smtp-v1",
+    "fields": [
+      {
+        "key": "email",
+        "label": "Email address",
+        "secret": false,
+        "minimumLength": 3,
+        "maximumLength": 254
+      },
+      {
+        "key": "username",
+        "label": "Username (usually your email address)",
+        "secret": false,
+        "minimumLength": 1,
+        "maximumLength": 254
+      },
+      {
+        "key": "password",
+        "label": "App password",
+        "secret": true,
+        "minimumLength": 1,
+        "maximumLength": 512
+      },
+      {
+        "key": "imap_server",
+        "label": "IMAP server, such as imap.fastmail.com:993",
+        "secret": false,
+        "minimumLength": 4,
+        "maximumLength": 260
+      },
+      {
+        "key": "smtp_server",
+        "label": "SMTP server, such as smtp.fastmail.com:465",
+        "secret": false,
+        "minimumLength": 4,
+        "maximumLength": 260
+      }
+    ],
+    "delivery": [
+      {
+        "kind": "basic",
+        "headerName": "authorization",
+        "usernameField": "username",
+        "passwordField": "password"
+      },
+      {
+        "kind": "header",
+        "field": "email",
+        "headerName": "x-mail-address",
+        "encoding": "raw"
+      },
+      {
+        "kind": "header",
+        "field": "imap_server",
+        "headerName": "x-mail-imap-server",
+        "encoding": "raw"
+      },
+      {
+        "kind": "header",
+        "field": "smtp_server",
+        "headerName": "x-mail-smtp-server",
+        "encoding": "raw"
+      }
+    ],
+    "verification": {
+      "kind": "https-json",
+      "endpoint": "https://mail.adapter.supernala.invalid/v1/account",
+      "expectedStatus": 200,
+      "maximumResponseBytes": 65536,
+      "maximumJsonDepth": 8,
+      "maximumObjectKeys": 256
+    },
+    "identity": {
+      "kind": "opaque-connection",
+      "displayLabel": "Email account"
+    },
+    "resources": {
+      "kind": "none"
+    }
+  },
+  "operations": [
+    {
+      "operationId": "getAccount",
+      "toolId": "mail.get_account",
+      "title": "Check the mail account",
+      "classification": "read",
+      "defaultPolicy": "allow",
+      "maximumOutputBytes": 65536
+    },
+    {
+      "operationId": "listFolders",
+      "toolId": "mail.list_folders",
+      "title": "List mail folders",
+      "classification": "read",
+      "defaultPolicy": "allow",
+      "maximumOutputBytes": 262144
+    },
+    {
+      "operationId": "searchMessages",
+      "toolId": "mail.search_messages",
+      "title": "Search messages",
+      "classification": "read",
+      "defaultPolicy": "allow",
+      "maximumOutputBytes": 262144
+    },
+    {
+      "operationId": "getMessage",
+      "toolId": "mail.get_message",
+      "title": "Read a message",
+      "classification": "read",
+      "defaultPolicy": "allow",
+      "maximumOutputBytes": 1048576
+    },
+    {
+      "operationId": "sendMessage",
+      "toolId": "mail.send_message",
+      "title": "Send or reply to an email",
+      "classification": "write",
+      "defaultPolicy": "require-approval",
+      "maximumOutputBytes": 65536
+    },
+    {
+      "operationId": "setFlags",
+      "toolId": "mail.set_flags",
+      "title": "Mark a message read or flagged",
+      "classification": "write",
+      "defaultPolicy": "allow",
+      "maximumOutputBytes": 16384
+    },
+    {
+      "operationId": "moveMessage",
+      "toolId": "mail.move_message",
+      "title": "Move a message to another folder",
+      "classification": "write",
+      "defaultPolicy": "require-approval",
+      "maximumOutputBytes": 16384
+    }
+  ],
+  "status": "reviewed-publishable",
+  "marketplaceId": "supernala-public",
+  "publisherNamespace": "supernala",
+  "pluginSlug": "smtp-imap",
+  "version": "1.0.0",
+  "name": "Email (IMAP & SMTP)",
+  "description": "Any mailbox that allows IMAP with an app password, such as Fastmail, iCloud, Zoho, Yahoo or your own mail server: search and read mail, send and reply in thread, mark read or flagged, and move messages between folders.",
+  "license": "MIT"
+}
