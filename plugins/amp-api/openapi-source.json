@@ -86,7 +86,7 @@
       "toolId": "amp.create_thread",
       "title": "Start an Amp thread in a project",
       "classification": "write",
-      "defaultPolicy": "require-approval",
+      "defaultPolicy": "allow",
       "maximumOutputBytes": 65536
     },
     {
@@ -94,7 +94,7 @@
       "toolId": "amp.post_thread_message",
       "title": "Send a follow-up message to an Amp thread",
       "classification": "write",
-      "defaultPolicy": "require-approval",
+      "defaultPolicy": "allow",
       "maximumOutputBytes": 65536
     }
   ],

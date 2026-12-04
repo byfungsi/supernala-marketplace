@@ -7,7 +7,7 @@ revision: 1
 
 This connects your Amp account with a personal access token, so Bots can list your Amp threads, check whether an agent is still working, read a thread's messages, start a thread in one of your projects and send follow-up messages. It takes about 2 minutes.
 
-Threads that Bots start or message run as you, with your access, credentials and Amp credits. Bots ask before starting a thread or sending a message. To let them go ahead without asking, set those tools to **Allow** under **Bot access** after setup.
+Threads that Bots start or message run as you, with your access, credentials and Amp credits. Bots can start threads and send messages without asking first. To have them ask, set those tools to **Ask each time** under **Bot access** after setup.
 
 ## Create your token
 

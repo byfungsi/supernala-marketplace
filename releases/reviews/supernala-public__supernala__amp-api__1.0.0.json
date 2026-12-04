@@ -8,9 +8,9 @@
   },
   "reviewId": "amp-api-1.0.0-rest-access-token-v1",
   "reviewer": "Claude Code agent source and authority review; Owner approval is the merge of this file",
-  "reviewedAt": 1796355048392,
-  "sourceInputDigest": "080256d0ae105d7f14fe688064d2cde8a9d9e70b7a32133e9b1f5e22330a2d1c",
-  "artifactDigest": "7f7a306f250571060153aee3145a91f01a509d46af91588962e59e76902574a9",
+  "reviewedAt": 1796355172525,
+  "sourceInputDigest": "3c855b7ab62fc5fee97f07343675c5358b38f6cf74e0900f86d4704685d71df5",
+  "artifactDigest": "d633580cac2119dc2f7c861def1d5e960aa1446eb3b41eb6b26b2d0a8584adc7",
   "authentication": {
     "kind": "none"
   },
@@ -51,7 +51,7 @@
       "kind": "none"
     }
   },
-  "catalogDigest": "f47dca8802590ac347e8613e1e9df6930a5b40919fa4a72b335dcb8903bdae9f",
+  "catalogDigest": "352dc52219ff31a798af29460f35cf1af86b4b3a261853b23405ccaeaac20f0d",
   "configDigest": "23542ea5e9d621ef4adc58cf4740ef4bd4a36fc20a0786bd129cb487d782d6c3",
   "provenanceDigest": "fa3391c45759c6d03594191fa847e2de28da64b368a9d45bb72da653c4cdaa46",
   "authorityBeforeIdentity": null,
@@ -221,7 +221,7 @@
       {
         "id": "amp.create_thread",
         "classification": "write",
-        "defaultPolicy": "require-approval",
+        "defaultPolicy": "allow",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -383,7 +383,7 @@
       {
         "id": "amp.post_thread_message",
         "classification": "write",
-        "defaultPolicy": "require-approval",
+        "defaultPolicy": "allow",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -423,8 +423,8 @@
     "allowedHosts": ["ampcode.com"],
     "config": []
   },
-  "authorityDigest": "c433acab302aada8961c49f01193248dc5021e82788cdfa2e174fd498df4899c",
-  "authorityDiffDigest": "c627988252eda38fa0344fb709f795f81716a403eee958e3163bb129e1b4d296",
-  "releaseDigest": "d6e085c1a61a80f8b310bf1b935e90848985815c03a116f94114880ab84509e7",
+  "authorityDigest": "8e012c8f291fb2c884862c85cdfa081d2ea73cfc7814258722a8a7fe948c7c8a",
+  "authorityDiffDigest": "7c74767c9be0241856a6b791e7ef8054b342092c0bd8f6871bd90ed68f785824",
+  "releaseDigest": "3fbe30483e7041ed4bdf731459663218659d380881f829f4284b9ecb43a97fc0",
   "decision": "approved"
 }

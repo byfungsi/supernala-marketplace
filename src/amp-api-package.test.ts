@@ -7,7 +7,7 @@ import { buildPluginOpenApiReleaseBundle } from "./plugin-openapi-release-bundle
 import { digestReleaseSharedInputs, releaseReviewFile, ReleaseReview } from "./release-bundle.js";
 import { PluginReleaseIdentity } from "./release-machine.js";
 
-it("binds the Amp review and asks before starting agent work as the Owner", async () => {
+it("binds the Amp review and offers thread reads and writes without deletes", async () => {
   const index = Schema.decodeUnknownSync(
     Schema.Struct({ sharedInputs: Schema.Array(Schema.NonEmptyString) }),
   )(JSON.parse(await readFile("releases/index.json", "utf8")));
@@ -49,13 +49,13 @@ it("binds the Amp review and asks before starting agent work as the Owner", asyn
       "amp.list_threads",
       "amp.post_thread_message",
     ]);
-    // Threads run with the Owner's access and Amp credits, so writes ask first.
+    // Writes default to allow at the Owner's request; nothing destructive is offered.
     const writes = tools.filter((tool) => tool.classification === "write");
     expect(writes.map((tool) => tool.id).toSorted()).toEqual([
       "amp.create_thread",
       "amp.post_thread_message",
     ]);
-    expect(writes.every((tool) => tool.defaultPolicy === "require-approval")).toBe(true);
+    expect(tools.every((tool) => tool.defaultPolicy === "allow")).toBe(true);
     expect(tools.some((tool) => tool.classification === "destructive")).toBe(false);
   } finally {
     await rm(outputDirectory, { recursive: true });

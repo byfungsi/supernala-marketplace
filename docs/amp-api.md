@@ -12,7 +12,7 @@ Excluded because they need client credentials or Sign in with Amp: workspace thr
 
 Reads (allow): the connected actor and token scopes, the Owner's threads, one thread's metadata and agent state, and a thread's messages.
 
-Writes (ask first): start a thread in a project, and send a follow-up message (optionally steering a running turn). Both start agent work that runs as the Owner with their access, credentials and Amp credits, so they default to require approval.
+Writes (allow, at the Owner's request): start a thread in a project, and send a follow-up message (optionally steering a running turn). Both start agent work that runs as the Owner with their access, credentials and Amp credits; the Owner can set them to ask each time or block under Bot access.
 
 ## Known limits
 

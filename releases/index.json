@@ -102,7 +102,7 @@
       "sourceDirectory": "plugins/amp-api",
       "kind": "managed-openapi",
       "publicationEligible": true,
-      "reason": "Owner requested Amp with the Owner's own personal access token (2026-12-04): 6 tools from a reviewed selection of the Amp External API v2, the operations that accept a personal access token (4 reads of the actor, threads, thread state and messages; creating a thread and posting a follow-up message ask first, since threads run as the Owner with their Amp credits). M2M client credentials and Sign in with Amp are not supported. Token checked at /api/v2/actor. Requires the credential-free provider registration amp-api-v1. Independent review waived, not passed; live token acceptance is pending."
+      "reason": "Owner requested Amp with the Owner's own personal access token (2026-12-04): 6 tools from a reviewed selection of the Amp External API v2, the operations that accept a personal access token (4 reads of the actor, threads, thread state and messages; creating a thread and posting a follow-up message, which run as the Owner with their Amp credits, all defaulting to allow at the Owner's request). M2M client credentials and Sign in with Amp are not supported. Token checked at /api/v2/actor. Requires the credential-free provider registration amp-api-v1. Independent review waived, not passed; live token acceptance is pending."
     },
     {
       "sourceDirectory": "plugins/jev",
