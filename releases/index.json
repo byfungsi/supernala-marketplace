@@ -105,6 +105,12 @@
       "reason": "Owner requested Amp with the Owner's own personal access token (2026-12-04): 6 tools from a reviewed selection of the Amp External API v2, the operations that accept a personal access token (4 reads of the actor, threads, thread state and messages; creating a thread and posting a follow-up message, which run as the Owner with their Amp credits, all defaulting to allow at the Owner's request). M2M client credentials and Sign in with Amp are not supported. Token checked at /api/v2/actor. Requires the credential-free provider registration amp-api-v1. Independent review waived, not passed; live token acceptance is pending."
     },
     {
+      "sourceDirectory": "plugins/smtp-imap",
+      "kind": "managed-openapi",
+      "publicationEligible": true,
+      "reason": "Owner requested an Email (IMAP & SMTP) app (2026-12-04): 7 tools served by the application's in-Worker mail adapter at the reserved origin mail.adapter.supernala.invalid, which signs in to the Owner's own IMAP and SMTP servers over TLS per call (4 reads allow; set_flags allows; send and move ask first). Credentials: email address, username, app password, IMAP and SMTP servers, checked at /v1/account. Requires the application release with the mail adapter and the credential-free provider registration mail-imap-smtp-v1. Independent review waived, not passed; live mailbox acceptance is pending."
+    },
+    {
       "sourceDirectory": "plugins/jev",
       "kind": "managed-openapi",
       "publicationEligible": true,

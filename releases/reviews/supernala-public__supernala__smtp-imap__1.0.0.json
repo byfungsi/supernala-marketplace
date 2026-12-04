@@ -1,0 +1,718 @@
+{
+  "schemaVersion": 1,
+  "identity": {
+    "marketplaceId": "supernala-public",
+    "publisherNamespace": "supernala",
+    "pluginSlug": "smtp-imap",
+    "semanticVersion": "1.0.0"
+  },
+  "reviewId": "smtp-imap-1.0.0-first-publication-v1",
+  "reviewer": "Claude Code agent source and authority review; Owner approval is the merge of this file",
+  "reviewedAt": 1796358401741,
+  "sourceInputDigest": "0f60244d56d08db29bedfd4fcc77ca8e300c7d943aebdc44e63260b8764dbfda",
+  "artifactDigest": "9f6d339374437893af71523d8ab3db221f2ed5a75bddca931dfa758687b66f05",
+  "authentication": {
+    "kind": "none"
+  },
+  "authStrategy": {
+    "schemaVersion": 1,
+    "profile": "api-key",
+    "providerRegistrationId": "mail-imap-smtp-v1",
+    "fields": [
+      {
+        "key": "email",
+        "label": "Email address",
+        "secret": false,
+        "minimumLength": 3,
+        "maximumLength": 254
+      },
+      {
+        "key": "username",
+        "label": "Username (usually your email address)",
+        "secret": false,
+        "minimumLength": 1,
+        "maximumLength": 254
+      },
+      {
+        "key": "password",
+        "label": "App password",
+        "secret": true,
+        "minimumLength": 1,
+        "maximumLength": 512
+      },
+      {
+        "key": "imap_server",
+        "label": "IMAP server, such as imap.fastmail.com:993",
+        "secret": false,
+        "minimumLength": 4,
+        "maximumLength": 260
+      },
+      {
+        "key": "smtp_server",
+        "label": "SMTP server, such as smtp.fastmail.com:465",
+        "secret": false,
+        "minimumLength": 4,
+        "maximumLength": 260
+      }
+    ],
+    "delivery": [
+      {
+        "kind": "basic",
+        "headerName": "authorization",
+        "usernameField": "username",
+        "passwordField": "password"
+      },
+      {
+        "kind": "header",
+        "field": "email",
+        "headerName": "x-mail-address",
+        "encoding": "raw"
+      },
+      {
+        "kind": "header",
+        "field": "imap_server",
+        "headerName": "x-mail-imap-server",
+        "encoding": "raw"
+      },
+      {
+        "kind": "header",
+        "field": "smtp_server",
+        "headerName": "x-mail-smtp-server",
+        "encoding": "raw"
+      }
+    ],
+    "verification": {
+      "kind": "https-json",
+      "endpoint": "https://mail.adapter.supernala.invalid/v1/account",
+      "expectedStatus": 200,
+      "maximumResponseBytes": 65536,
+      "maximumJsonDepth": 8,
+      "maximumObjectKeys": 256
+    },
+    "identity": {
+      "kind": "opaque-connection",
+      "displayLabel": "Email account"
+    },
+    "resources": {
+      "kind": "none"
+    }
+  },
+  "catalogDigest": "293a8c122eae69023eb454bdcfbc3e1c8df1d0b7ef503610b2d83d6484f3ae5d",
+  "configDigest": "23542ea5e9d621ef4adc58cf4740ef4bd4a36fc20a0786bd129cb487d782d6c3",
+  "provenanceDigest": "7a21f3236e2711f630a06de43dab5d0d35fac633288bb7c92bc0c09397f0c55c",
+  "authorityBeforeIdentity": null,
+  "authorityBeforeReleaseDigest": null,
+  "authorityBefore": {
+    "runtimeKind": "managed-openapi",
+    "openApiBindings": [],
+    "authenticationKind": "none",
+    "requestedScopes": [],
+    "endpoint": null,
+    "endpointRegistrationId": null,
+    "providerRegistrationId": null,
+    "providerDefinitionDigest": null,
+    "authStrategy": null,
+    "tools": [],
+    "allowedHosts": [],
+    "config": []
+  },
+  "authorityBeforeDigest": "b98d01227e1a4dcc71b9940e1212f70f379351fcc2cf27fae9ca06e8045c6b19",
+  "authorityAfter": {
+    "runtimeKind": "managed-openapi",
+    "openApiBindings": [
+      {
+        "toolId": "mail.get_account",
+        "method": "GET",
+        "origin": "https://mail.adapter.supernala.invalid",
+        "pathTemplate": "/v1/account",
+        "parameters": [],
+        "body": "none",
+        "bodyRequired": false,
+        "authentication": "connection"
+      },
+      {
+        "toolId": "mail.get_message",
+        "method": "GET",
+        "origin": "https://mail.adapter.supernala.invalid",
+        "pathTemplate": "/v1/messages/{id}",
+        "parameters": [
+          {
+            "name": "id",
+            "location": "path",
+            "required": true
+          },
+          {
+            "name": "folder",
+            "location": "query",
+            "required": false
+          },
+          {
+            "name": "maxBodyChars",
+            "location": "query",
+            "required": false
+          }
+        ],
+        "body": "none",
+        "bodyRequired": false,
+        "authentication": "connection"
+      },
+      {
+        "toolId": "mail.list_folders",
+        "method": "GET",
+        "origin": "https://mail.adapter.supernala.invalid",
+        "pathTemplate": "/v1/folders",
+        "parameters": [
+          {
+            "name": "counts",
+            "location": "query",
+            "required": false
+          }
+        ],
+        "body": "none",
+        "bodyRequired": false,
+        "authentication": "connection"
+      },
+      {
+        "toolId": "mail.move_message",
+        "method": "POST",
+        "origin": "https://mail.adapter.supernala.invalid",
+        "pathTemplate": "/v1/messages/{id}/move",
+        "parameters": [
+          {
+            "name": "id",
+            "location": "path",
+            "required": true
+          }
+        ],
+        "body": "application/json",
+        "bodyRequired": true,
+        "authentication": "connection"
+      },
+      {
+        "toolId": "mail.search_messages",
+        "method": "GET",
+        "origin": "https://mail.adapter.supernala.invalid",
+        "pathTemplate": "/v1/messages",
+        "parameters": [
+          {
+            "name": "folder",
+            "location": "query",
+            "required": false
+          },
+          {
+            "name": "text",
+            "location": "query",
+            "required": false
+          },
+          {
+            "name": "from",
+            "location": "query",
+            "required": false
+          },
+          {
+            "name": "to",
+            "location": "query",
+            "required": false
+          },
+          {
+            "name": "subject",
+            "location": "query",
+            "required": false
+          },
+          {
+            "name": "since",
+            "location": "query",
+            "required": false
+          },
+          {
+            "name": "before",
+            "location": "query",
+            "required": false
+          },
+          {
+            "name": "newerThanDays",
+            "location": "query",
+            "required": false
+          },
+          {
+            "name": "unread",
+            "location": "query",
+            "required": false
+          },
+          {
+            "name": "flagged",
+            "location": "query",
+            "required": false
+          },
+          {
+            "name": "limit",
+            "location": "query",
+            "required": false
+          },
+          {
+            "name": "beforeId",
+            "location": "query",
+            "required": false
+          }
+        ],
+        "body": "none",
+        "bodyRequired": false,
+        "authentication": "connection"
+      },
+      {
+        "toolId": "mail.send_message",
+        "method": "POST",
+        "origin": "https://mail.adapter.supernala.invalid",
+        "pathTemplate": "/v1/messages/send",
+        "parameters": [],
+        "body": "application/json",
+        "bodyRequired": true,
+        "authentication": "connection"
+      },
+      {
+        "toolId": "mail.set_flags",
+        "method": "POST",
+        "origin": "https://mail.adapter.supernala.invalid",
+        "pathTemplate": "/v1/messages/{id}/flags",
+        "parameters": [
+          {
+            "name": "id",
+            "location": "path",
+            "required": true
+          }
+        ],
+        "body": "application/json",
+        "bodyRequired": true,
+        "authentication": "connection"
+      }
+    ],
+    "authenticationKind": "api-key",
+    "requestedScopes": [],
+    "endpoint": null,
+    "endpointRegistrationId": null,
+    "providerRegistrationId": "mail-imap-smtp-v1",
+    "providerDefinitionDigest": null,
+    "authStrategy": {
+      "schemaVersion": 1,
+      "profile": "api-key",
+      "providerRegistrationId": "mail-imap-smtp-v1",
+      "fields": [
+        {
+          "key": "email",
+          "label": "Email address",
+          "secret": false,
+          "minimumLength": 3,
+          "maximumLength": 254
+        },
+        {
+          "key": "username",
+          "label": "Username (usually your email address)",
+          "secret": false,
+          "minimumLength": 1,
+          "maximumLength": 254
+        },
+        {
+          "key": "password",
+          "label": "App password",
+          "secret": true,
+          "minimumLength": 1,
+          "maximumLength": 512
+        },
+        {
+          "key": "imap_server",
+          "label": "IMAP server, such as imap.fastmail.com:993",
+          "secret": false,
+          "minimumLength": 4,
+          "maximumLength": 260
+        },
+        {
+          "key": "smtp_server",
+          "label": "SMTP server, such as smtp.fastmail.com:465",
+          "secret": false,
+          "minimumLength": 4,
+          "maximumLength": 260
+        }
+      ],
+      "delivery": [
+        {
+          "kind": "basic",
+          "headerName": "authorization",
+          "usernameField": "username",
+          "passwordField": "password"
+        },
+        {
+          "kind": "header",
+          "field": "email",
+          "headerName": "x-mail-address",
+          "encoding": "raw"
+        },
+        {
+          "kind": "header",
+          "field": "imap_server",
+          "headerName": "x-mail-imap-server",
+          "encoding": "raw"
+        },
+        {
+          "kind": "header",
+          "field": "smtp_server",
+          "headerName": "x-mail-smtp-server",
+          "encoding": "raw"
+        }
+      ],
+      "verification": {
+        "kind": "https-json",
+        "endpoint": "https://mail.adapter.supernala.invalid/v1/account",
+        "expectedStatus": 200,
+        "maximumResponseBytes": 65536,
+        "maximumJsonDepth": 8,
+        "maximumObjectKeys": 256
+      },
+      "identity": {
+        "kind": "opaque-connection",
+        "displayLabel": "Email account"
+      },
+      "resources": {
+        "kind": "none"
+      }
+    },
+    "tools": [
+      {
+        "id": "mail.get_account",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "mail.get_message",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 21
+                }
+              },
+              "required": ["id"],
+              "additionalProperties": false
+            },
+            "query": {
+              "type": "object",
+              "properties": {
+                "folder": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "maxBodyChars": {
+                  "type": "integer",
+                  "minimum": 200,
+                  "maximum": 100000
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "required": ["path"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "mail.list_folders",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "object",
+              "properties": {
+                "counts": {
+                  "type": "boolean"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "mail.move_message",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 21
+                }
+              },
+              "required": ["id"],
+              "additionalProperties": false
+            },
+            "body": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["destination"],
+              "properties": {
+                "folder": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300,
+                  "description": "Folder the message is in now (default INBOX)."
+                },
+                "destination": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300,
+                  "description": "Folder to move it to, exactly as list_folders returns it."
+                }
+              }
+            }
+          },
+          "required": ["path", "body"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "mail.search_messages",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "object",
+              "properties": {
+                "folder": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "from": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "to": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "subject": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "since": {
+                  "type": "string",
+                  "minLength": 10,
+                  "maxLength": 10
+                },
+                "before": {
+                  "type": "string",
+                  "minLength": 10,
+                  "maxLength": 10
+                },
+                "newerThanDays": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 3650
+                },
+                "unread": {
+                  "type": "boolean"
+                },
+                "flagged": {
+                  "type": "boolean"
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 50
+                },
+                "beforeId": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 21
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "mail.send_message",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "body": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["text"],
+              "properties": {
+                "to": {
+                  "type": "array",
+                  "description": "Recipient addresses, such as ada@example.com. May be omitted when replying.",
+                  "maxItems": 50,
+                  "items": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 254
+                  }
+                },
+                "cc": {
+                  "type": "array",
+                  "description": "Copy addresses.",
+                  "maxItems": 50,
+                  "items": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 254
+                  }
+                },
+                "bcc": {
+                  "type": "array",
+                  "description": "Blind copy addresses.",
+                  "maxItems": 50,
+                  "items": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 254
+                  }
+                },
+                "subject": {
+                  "type": "string",
+                  "maxLength": 900,
+                  "description": "Subject. Required unless replying."
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200000,
+                  "description": "The message as plain text."
+                },
+                "html": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500000,
+                  "description": "Optional HTML version of the same message."
+                },
+                "fromName": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "description": "Sender display name, such as Ada Lovelace."
+                },
+                "replyTo": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["id"],
+                  "description": "The message this replies to.",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 21,
+                      "description": "Message id from search_messages."
+                    },
+                    "folder": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300,
+                      "description": "Folder of that message (default INBOX)."
+                    }
+                  }
+                },
+                "saveToSent": {
+                  "type": "boolean",
+                  "description": "Save a copy in the Sent folder (default true). Set false if the provider already saves sent mail."
+                }
+              }
+            }
+          },
+          "required": ["body"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "mail.set_flags",
+        "classification": "write",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 21
+                }
+              },
+              "required": ["id"],
+              "additionalProperties": false
+            },
+            "body": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "folder": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300,
+                  "description": "Folder of the message (default INBOX)."
+                },
+                "seen": {
+                  "type": "boolean",
+                  "description": "true marks it read, false unread."
+                },
+                "flagged": {
+                  "type": "boolean",
+                  "description": "true flags it, false removes the flag."
+                }
+              }
+            }
+          },
+          "required": ["path", "body"],
+          "additionalProperties": false
+        }
+      }
+    ],
+    "allowedHosts": ["mail.adapter.supernala.invalid"],
+    "config": []
+  },
+  "authorityDigest": "577a37df3dbd80d2081aa06ef3a20095cc6ee3f443f21959eb7015ca4cd494a3",
+  "authorityDiffDigest": "3c0d9ffb38bd43db14965190302e453415d6db9cb5cf79475b9021f440af4b6f",
+  "releaseDigest": "4ec4f128ec8d99fa7660094d6a4234aa89c8c0864602ea6d81f4f2b375b60d41",
+  "decision": "approved"
+}

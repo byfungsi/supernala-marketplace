@@ -269,21 +269,25 @@ const resolveInputSchema = (
   return Result.succeed(output);
 };
 
+/**
+ * An operation is public or needs the connection. A secured operation names the credential's
+ * scheme, plus every companion header scheme the strategy delivers (OpenAPI requires all schemes
+ * of one requirement object together).
+ */
 const selectSecurity = (
   operation: JsonObject,
   root: JsonObject,
-  schemeName: string,
+  schemeNames: ReadonlyArray<string>,
 ): Result.Result<"none" | "connection", string> => {
   const security = Object.hasOwn(operation, "security") ? operation.security : root.security;
   if (security === undefined) return Result.succeed("none");
   if (!Array.isArray(security)) return failure("security-unsupported");
   if (security.length === 0) return Result.succeed("none");
+  const requirement = security.length === 1 && isObject(security[0]) ? security[0] : null;
   if (
-    security.length !== 1 ||
-    !isObject(security[0]) ||
-    Object.keys(security[0]).length !== 1 ||
-    !Array.isArray(security[0][schemeName]) ||
-    security[0][schemeName]?.length !== 0
+    requirement === null ||
+    Object.keys(requirement).length !== schemeNames.length ||
+    schemeNames.some((name) => !Array.isArray(requirement[name]) || requirement[name]?.length !== 0)
   )
     return failure("security-unsupported");
   return Result.succeed("connection");
@@ -333,9 +337,38 @@ const deliversRawHeader = (
  * A declared strategy must be the API-key profile for this source's registration, keep the
  * reviewed credential field secret, and deliver it the way the selected security scheme expects.
  */
+/**
+ * Companion schemes of a Basic credential: one `apiKey` header scheme per raw header delivery of
+ * another field, such as a mail server name sent beside the password. Null when a header delivery
+ * names no such scheme.
+ */
+const companionHeaderSchemes = (
+  declared: Extract<PluginAuthStrategyDefinition, { readonly profile: "api-key" }>,
+  schemes: JsonObject,
+): ReadonlyArray<string> | null => {
+  const names: Array<string> = [];
+  for (const delivery of declared.delivery) {
+    if (delivery.kind !== "header") continue;
+    const match = Object.entries(schemes).find(([, candidate]) => {
+      const scheme = object(candidate);
+      return (
+        scheme !== null &&
+        scheme.type === "apiKey" &&
+        scheme.in === "header" &&
+        isString(scheme.name) &&
+        scheme.name.toLowerCase() === delivery.headerName.toLowerCase()
+      );
+    });
+    if (match === undefined || delivery.encoding !== "raw") return null;
+    names.push(match[0]);
+  }
+  return new Set(names).size === names.length ? names : null;
+};
+
 const declaredAuthStrategy = (
   declared: PluginAuthStrategyDefinition,
   scheme: JsonObject,
+  schemes: JsonObject,
   authoring: PluginOpenApiAuthoring,
 ): Result.Result<void, string> => {
   if (
@@ -346,11 +379,13 @@ const declaredAuthStrategy = (
     return failure("auth-definition-invalid");
   const delivers =
     scheme.type === "http" && scheme.scheme === "basic"
-      ? declared.delivery.every(
+      ? declared.delivery.filter((delivery) => delivery.kind === "basic").length === 1 &&
+        companionHeaderSchemes(declared, schemes) !== null &&
+        declared.delivery.every(
           (delivery) =>
-            delivery.kind === "basic" &&
-            delivery.headerName.toLowerCase() === "authorization" &&
-            delivery.passwordField === authoring.credential.field,
+            delivery.kind === "header" ||
+            (delivery.headerName.toLowerCase() === "authorization" &&
+              delivery.passwordField === authoring.credential.field),
         )
       : scheme.type === "http" && scheme.scheme === "bearer"
         ? declared.delivery.every(
@@ -397,12 +432,19 @@ export async function compilePluginOpenApi(input: {
   const paths = object(root.paths ?? null);
   const schemes = object(object(root.components ?? null)?.securitySchemes ?? null);
   const scheme = object(schemes?.[input.authoring.credential.securityScheme] ?? null);
-  if (!isString(origin) || paths === null || scheme === null) return failure("source-unsupported");
+  if (!isString(origin) || paths === null || schemes === null || scheme === null)
+    return failure("source-unsupported");
   const declared = input.authoring.authStrategy;
   if (declared !== undefined) {
-    const declaredAuth = declaredAuthStrategy(declared, scheme, input.authoring);
+    const declaredAuth = declaredAuthStrategy(declared, scheme, schemes, input.authoring);
     if (Result.isFailure(declaredAuth)) return Result.fail(declaredAuth.failure);
   }
+  const securitySchemeNames = [
+    input.authoring.credential.securityScheme,
+    ...(declared?.profile === "api-key" && scheme.type === "http" && scheme.scheme === "basic"
+      ? (companionHeaderSchemes(declared, schemes) ?? [])
+      : []),
+  ];
   const headerName =
     scheme.type === "http" && scheme.scheme === "bearer" ? "Authorization" : scheme.name;
   const encoding = scheme.type === "http" && scheme.scheme === "bearer" ? "bearer" : "raw";
@@ -487,11 +529,7 @@ export async function compilePluginOpenApi(input: {
       entry.operation.callbacks !== undefined
     )
       return failure("operation-unsupported");
-    const security = selectSecurity(
-      entry.operation,
-      root,
-      input.authoring.credential.securityScheme,
-    );
+    const security = selectSecurity(entry.operation, root, securitySchemeNames);
     if (Result.isFailure(security)) return Result.fail(security.failure);
     const parameters: Array<Schema.JsonObject> = [];
     let filledCount = 0;

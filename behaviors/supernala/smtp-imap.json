@@ -1,0 +1,169 @@
+{
+  "schemaVersion": 1,
+  "plugin": "supernala-public:supernala:smtp-imap",
+  "revision": 1,
+  "failures": {
+    "rules": [
+      {
+        "kind": "auth_revoked",
+        "httpStatus": [401]
+      },
+      {
+        "kind": "not_found",
+        "httpStatus": [404, 409]
+      },
+      {
+        "kind": "transient",
+        "httpStatus": [424, 502, 504],
+        "tools": [
+          "mail.get_account",
+          "mail.list_folders",
+          "mail.search_messages",
+          "mail.get_message"
+        ]
+      }
+    ],
+    "kinds": {
+      "auth_revoked": {
+        "fix": "owner",
+        "action": "reconnect"
+      },
+      "not_found": {
+        "fix": "none",
+        "action": "none"
+      },
+      "transient": {
+        "fix": "auto",
+        "action": "retry"
+      }
+    }
+  },
+  "observe": [
+    {
+      "from": "mail.get_message",
+      "entity": "email",
+      "items": "$",
+      "key": "$.id",
+      "time": "$.date",
+      "keep": ["folder", "from.name", "from.address", "subject", "date", "snippet", "attachments"],
+      "describe": {
+        "classify": {
+          "name": "kind",
+          "options": [
+            "newsletter",
+            "receipt",
+            "ticket or booking",
+            "bill due",
+            "security alert",
+            "personal",
+            "work request"
+          ]
+        },
+        "yesNo": {
+          "name": "time_sensitive",
+          "question": "Does this need action within 7 days?"
+        }
+      }
+    }
+  ],
+  "watchables": [
+    {
+      "id": "inbox-new-mail",
+      "label": "New mail in the inbox",
+      "tool": "mail.search_messages",
+      "args": {
+        "query": {
+          "folder": "INBOX",
+          "newerThanDays": 2,
+          "limit": 25
+        }
+      },
+      "items": "$.messages[*]",
+      "key": "$.id",
+      "fields": {
+        "from_address": {
+          "path": "$.from.address",
+          "type": "string"
+        },
+        "subject": {
+          "path": "$.subject",
+          "type": "string"
+        }
+      },
+      "fetch": {
+        "tool": "mail.get_message",
+        "args": {
+          "path": {
+            "id": "$item.key"
+          }
+        }
+      }
+    },
+    {
+      "id": "mail-search",
+      "label": "New inbox mail from a sender or about a subject",
+      "tool": "mail.search_messages",
+      "params": {
+        "from": {
+          "type": "string",
+          "label": "Sender name or address contains"
+        },
+        "subject": {
+          "type": "string",
+          "label": "Subject contains"
+        },
+        "text": {
+          "type": "string",
+          "label": "Words anywhere in the message"
+        }
+      },
+      "args": {
+        "query": {
+          "folder": "INBOX",
+          "from": "$param.from",
+          "subject": "$param.subject",
+          "text": "$param.text",
+          "newerThanDays": 3,
+          "limit": 25
+        }
+      },
+      "items": "$.messages[*]",
+      "key": "$.id",
+      "fields": {
+        "from_address": {
+          "path": "$.from.address",
+          "type": "string"
+        },
+        "subject": {
+          "path": "$.subject",
+          "type": "string"
+        }
+      },
+      "fetch": {
+        "tool": "mail.get_message",
+        "args": {
+          "path": {
+            "id": "$item.key"
+          }
+        }
+      }
+    }
+  ],
+  "profile": {
+    "steps": [
+      {
+        "tool": "mail.get_account",
+        "args": {},
+        "values": {
+          "address": "$.address"
+        }
+      }
+    ],
+    "defaultWatches": [
+      {
+        "id": "inbox",
+        "watchable": "inbox-new-mail"
+      }
+    ]
+  }
+}

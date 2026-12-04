@@ -433,3 +433,110 @@ describe("OpenAPI apps whose site is selected at connection", () => {
     ).toMatchObject({ failure: "openapi-resource-binding-unmatched" });
   });
 });
+
+describe("Basic credentials with companion header schemes", () => {
+  const source = (requirement: Record<string, ReadonlyArray<string>>) =>
+    JSON.stringify({
+      openapi: "3.1.0",
+      info: { title: "Mail", version: "1" },
+      servers: [{ url: "https://mail.example.com" }],
+      security: [requirement],
+      components: {
+        securitySchemes: {
+          password: { type: "http", scheme: "basic" },
+          server: { type: "apiKey", in: "header", name: "x-server" },
+        },
+      },
+      paths: {
+        "/v1/account": {
+          get: { operationId: "getAccount", responses: { "200": { description: "OK" } } },
+        },
+      },
+    });
+  const authoring = (headerName: string) =>
+    Schema.decodeUnknownSync(PluginOpenApiAuthoring)({
+      schemaVersion: 1,
+      pluginVersionId: "mail@1.0.0",
+      catalogSnapshotId: "mail-catalog-v1",
+      providerRegistrationId: "mail-v1",
+      credential: {
+        field: "password",
+        label: "App password",
+        minimumLength: 1,
+        maximumLength: 200,
+        displayLabel: "Mail",
+        securityScheme: "password",
+      },
+      authStrategy: {
+        schemaVersion: 1,
+        profile: "api-key",
+        providerRegistrationId: "mail-v1",
+        fields: [
+          {
+            key: "username",
+            label: "Username",
+            secret: false,
+            minimumLength: 1,
+            maximumLength: 200,
+          },
+          {
+            key: "password",
+            label: "App password",
+            secret: true,
+            minimumLength: 1,
+            maximumLength: 200,
+          },
+          { key: "server", label: "Server", secret: false, minimumLength: 4, maximumLength: 200 },
+        ],
+        delivery: [
+          {
+            kind: "basic",
+            headerName: "authorization",
+            usernameField: "username",
+            passwordField: "password",
+          },
+          { kind: "header", field: "server", headerName, encoding: "raw" },
+        ],
+        identity: { kind: "opaque-connection", displayLabel: "Mail" },
+        resources: { kind: "none" },
+      },
+      operations: [
+        {
+          operationId: "getAccount",
+          toolId: "mail.get_account",
+          title: "Check the account",
+          classification: "read",
+          defaultPolicy: "allow",
+          maximumOutputBytes: 4096,
+        },
+      ],
+    });
+
+  it("delivers a companion header beside Basic auth when the requirement names both schemes", async () => {
+    const compiled = await compilePluginOpenApi({
+      sourceText: source({ password: [], server: [] }),
+      authoring: authoring("x-server"),
+    });
+    if (Result.isFailure(compiled)) throw new Error(compiled.failure);
+    expect(compiled.success.contract.bindings[0]?.authentication).toBe("connection");
+    expect(compiled.success.contract.authStrategy).toMatchObject({
+      delivery: [{ kind: "basic" }, { kind: "header", headerName: "x-server" }],
+    });
+    expect(Result.isSuccess(parsePluginOpenApiContract(compiled.success.contract))).toBe(true);
+  });
+
+  it("refuses a header delivery without its scheme, or a requirement missing it", async () => {
+    expect(
+      await compilePluginOpenApi({
+        sourceText: source({ password: [], server: [] }),
+        authoring: authoring("x-other"),
+      }),
+    ).toMatchObject({ failure: "openapi-security-scheme-unsupported" });
+    expect(
+      await compilePluginOpenApi({
+        sourceText: source({ password: [] }),
+        authoring: authoring("x-server"),
+      }),
+    ).toMatchObject({ failure: "openapi-security-unsupported" });
+  });
+});
