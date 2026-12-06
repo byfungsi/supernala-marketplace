@@ -19,6 +19,7 @@ These records preserve fixed provider endpoints, OAuth definitions, registration
 | Supernala Social                   | Dynamic OAuth, PKCE S256, `social`; first-party, rotated refresh    | All 13 tools, flag-gated included | Live Store consent, acceptance                                 |
 | Google Maps                        | Owner API key, raw `x-goog-api-key` header; Owner-billed            | 6 public read-only tools          | Live keyed invocation, privacy, acceptance                     |
 | Resend                             | Deployed public CIMD OAuth; `emails:send` only                      | `send-email` from official source | Live catalog equality, team identity, privacy, acceptance      |
+| Mayar                              | Owner API key raw in `Authorization`, plus `Environment` header     | All 15 lean tools (12 ask first)  | Live keyed invocation, privacy, acceptance                     |
 
 Notion's MCP token is never sent to REST `/v1/users/me`. Resend OAuth is the default; API-key bearer
 provisioning remains an alternative outside this candidate. GitHub and Slack are included in the current requested release scope; their hosted declarations await

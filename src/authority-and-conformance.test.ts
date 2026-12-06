@@ -170,6 +170,7 @@ describe("authority and protocol gates", () => {
       ["supernala-social", true],
       ["elevenlabs", true],
       ["google-maps", true],
+      ["mayar", true],
       ["gmail", false],
       ["resend", true],
     ] as const) {
@@ -576,6 +577,60 @@ describe("authority and protocol gates", () => {
     expect(
       Result.isSuccess(validateManagedRemotePluginRelease(decoded.success, "publication")),
     ).toBe(true);
+  });
+
+  it("keeps Mayar bound to a raw Authorization key, an Environment header and its catalog", async () => {
+    const value: unknown = JSON.parse(await readFile("plugins/remotes/mayar.json", "utf8"));
+    const decoded = validateManagedRemotePluginRelease(value, "authoring");
+    expect(Result.isSuccess(decoded)).toBe(true);
+    if (Result.isFailure(decoded)) return;
+
+    expect(decoded.success.id).toBe("supernala-public:supernala:mayar@1.0.0");
+    expect(decoded.success.endpoint).toBe("https://mcp.mayar.id/mcp");
+    expect(decoded.success.allowedHosts).toEqual(["mcp.mayar.id"]);
+    expect(decoded.success.scopes).toEqual([]);
+    expect(decoded.success.oauthProviderDefinition).toBeUndefined();
+    expect(decoded.success.authStrategy).toMatchObject({
+      profile: "api-key",
+      providerRegistrationId: "mayar-api-key-v1",
+      identity: { kind: "opaque-connection", displayLabel: "Mayar" },
+      resources: { kind: "none" },
+    });
+    if (decoded.success.authStrategy?.profile !== "api-key") return;
+    // The key is secret; the environment is a plain choice the Owner can see and correct.
+    expect(decoded.success.authStrategy.fields).toMatchObject([
+      { key: "api_key", label: "Mayar API key", secret: true },
+      { key: "environment", secret: false, minimumLength: 7, maximumLength: 10 },
+    ]);
+    expect(decoded.success.authStrategy.delivery).toEqual([
+      { kind: "header", field: "api_key", headerName: "authorization", encoding: "raw" },
+      { kind: "header", field: "environment", headerName: "environment", encoding: "raw" },
+    ]);
+
+    const tools = decoded.success.catalog.tools;
+    expect(tools).toHaveLength(15);
+    expect(tools.every((tool) => tool.id === `mayar.${tool.mcpName}`)).toBe(true);
+    // Only tools with no write action run without asking.
+    expect(
+      tools.filter((tool) => tool.defaultPolicy === "allow").map((tool) => tool.mcpName),
+    ).toEqual(["account", "transaction", "search_docs"]);
+    expect(
+      tools.every((tool) =>
+        tool.defaultPolicy === "allow"
+          ? tool.classification === "read"
+          : tool.classification === "write" && tool.defaultPolicy === "require-approval",
+      ),
+    ).toBe(true);
+    expect(decoded.success.catalog.digest).toBe(
+      await digestPluginBytes(
+        new TextEncoder().encode(
+          canonicalPluginJson({
+            schemaVersion: decoded.success.catalog.schemaVersion,
+            tools: decoded.success.catalog.tools,
+          }),
+        ),
+      ),
+    );
   });
 
   it("keeps Supernala Social bound to its first-party social scope and complete catalog, flag-gated tools included", async () => {
