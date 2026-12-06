@@ -585,7 +585,7 @@ describe("authority and protocol gates", () => {
     expect(Result.isSuccess(decoded)).toBe(true);
     if (Result.isFailure(decoded)) return;
 
-    expect(decoded.success.id).toBe("supernala-public:supernala:mayar@1.0.1");
+    expect(decoded.success.id).toBe("supernala-public:supernala:mayar@1.0.2");
     expect(decoded.success.endpoint).toBe("https://mcp.mayar.id/mcp");
     expect(decoded.success.allowedHosts).toEqual(["mcp.mayar.id"]);
     expect(decoded.success.scopes).toEqual([]);

@@ -4,11 +4,11 @@
     "marketplaceId": "supernala-public",
     "publisherNamespace": "supernala",
     "pluginSlug": "mayar",
-    "semanticVersion": "1.0.1"
+    "semanticVersion": "1.0.2"
   },
-  "reviewId": "mayar-1.0.1-environment-options-v2",
+  "reviewId": "mayar-1.0.2-environment-options-v1",
   "reviewer": "Claude Code agent source and authority review; Owner approval is the merge of this file",
-  "reviewedAt": 1796574997408,
+  "reviewedAt": 1796575372633,
   "artifactDigest": null,
   "authorityBeforeIdentity": {
     "marketplaceId": "supernala-public",
@@ -943,7 +943,7 @@
   },
   "authorityBeforeDigest": "96625cbb9442361bc83ae968cf2aa864972ed04c4369d6d80f9b2cc72c492e24",
   "decision": "approved",
-  "sourceInputDigest": "0c6d21f68e1b38719da3d0ff4530d79d731bc44a0071c616716866b934ac432f",
+  "sourceInputDigest": "5bf499d31c4bbfd0b4885afad86e223b88470442725e23b7afb76dca6ff3c18f",
   "authentication": {
     "kind": "none"
   },
@@ -993,7 +993,7 @@
   },
   "catalogDigest": "456d1e7851185f4732316af3d0c70e15b2c8beb7206f43e0b173a864650558d3",
   "configDigest": "e6ebf9c4674f06e5a34f3a0619d9caa13b618515eeff5f54267e104bd6400221",
-  "provenanceDigest": "2e3fbcf1a2cbc49c92ca84288baccd7c26d0274b41e4a802a91298410c2aa007",
+  "provenanceDigest": "c3f2f7ae51a179952a0ced7edfcf3d1f6ab067a50260fc902bba534048464878",
   "authorityAfter": {
     "runtimeKind": "managed-remote-mcp",
     "authenticationKind": "api-key",
@@ -1922,5 +1922,5 @@
   },
   "authorityDigest": "53917ba49d36091d3c2b64313c3c3973e50e4486d18d101f38aa5da25b0dc179",
   "authorityDiffDigest": "e05fb3f7dc66795ee3c2cca21eb51fc2532385db13e96a961456d334e1279200",
-  "releaseDigest": "644d1fb2c183fbe59ef194b206502add121cd0880875f433b1df87b01c81fb0e"
+  "releaseDigest": "df14554a1d4f9c1704c28f588e0283ccfa9a4d1f4fe3845ab1db4aa069d54916"
 }
