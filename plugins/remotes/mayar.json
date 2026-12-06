@@ -1,0 +1,1011 @@
+{
+  "schemaVersion": 1,
+  "status": "reviewed-publishable",
+  "id": "supernala-public:supernala:mayar@1.0.0",
+  "marketplaceId": "supernala-public",
+  "publisherNamespace": "supernala",
+  "pluginSlug": "mayar",
+  "version": "1.0.0",
+  "name": "Mayar",
+  "description": "Mayar's hosted MCP server for Indonesian payments: invoices, payment requests, products and payment links, customers, transactions, memberships, credit wallets, coupons, QRIS codes, installments, reviews, license keys and webhooks, connected with the Owner's own Mayar API key in production or sandbox",
+  "license": "LicenseRef-Provider-Service",
+  "runtime": {
+    "_tag": "ManagedRemoteMcp",
+    "kind": "managed-remote-mcp",
+    "endpointRegistrationId": "mayar-mcp-v1",
+    "providerRegistrationId": "mayar-api-key-v1",
+    "transport": "streamable-http"
+  },
+  "endpoint": "https://mcp.mayar.id/mcp",
+  "oauthRegistrationMode": "dynamic",
+  "authStrategy": {
+    "schemaVersion": 1,
+    "profile": "api-key",
+    "providerRegistrationId": "mayar-api-key-v1",
+    "fields": [
+      {
+        "key": "api_key",
+        "label": "Mayar API key",
+        "secret": true,
+        "minimumLength": 16,
+        "maximumLength": 8192
+      },
+      {
+        "key": "environment",
+        "label": "Environment: production or sandbox",
+        "secret": false,
+        "minimumLength": 7,
+        "maximumLength": 10
+      }
+    ],
+    "delivery": [
+      {
+        "kind": "header",
+        "field": "api_key",
+        "headerName": "authorization",
+        "encoding": "raw"
+      },
+      {
+        "kind": "header",
+        "field": "environment",
+        "headerName": "environment",
+        "encoding": "raw"
+      }
+    ],
+    "identity": {
+      "kind": "opaque-connection",
+      "displayLabel": "Mayar"
+    },
+    "resources": {
+      "kind": "none"
+    }
+  },
+  "scopes": [],
+  "catalog": {
+    "id": "mayar-mcp-catalog-20261206",
+    "schemaVersion": 1,
+    "digest": "456d1e7851185f4732316af3d0c70e15b2c8beb7206f43e0b173a864650558d3",
+    "tools": [
+      {
+        "id": "mayar.account",
+        "mcpName": "account",
+        "title": "Account, balance and stats",
+        "description": "Mayar account: status (environment, key set; no API call), balance, payment channels, stats (product/customer/transaction totals). Actions: status() balance() channels() stats(). Compact output; full:true for raw. Lists default limit 10, max 50.",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["status", "balance", "channels", "stats"]
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "maximumOutputBytes": 262144
+      },
+      {
+        "id": "mayar.invoice",
+        "mcpName": "invoice",
+        "title": "Invoices",
+        "description": "Invoices. create: without expiredAt the invoice expires in 1 hour. update: items is required and replaces every item. Actions: list(status?,search?,limit?,after?) get(id) by_email(email,status?,limit?,after?) create(name,email,mobile,description,items[{quantity,rate,description}],expiredAt?,redirectUrl?,tax?,paymentMethod?,cashtag?,extraData?) update(id,items[{quantity,rate,description}],description?,expiredAt?,notes?,tax?,paymentMethod?,cashtag?,extraData?) close(id) reopen(id) set_status(id,status=open|close|active|closed|unlisted). Compact output; full:true for raw. Lists default limit 10, max 50.",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "list",
+                "get",
+                "by_email",
+                "create",
+                "update",
+                "close",
+                "reopen",
+                "set_status"
+              ]
+            },
+            "status": {
+              "type": "string"
+            },
+            "search": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "mobile": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "quantity": {
+                    "type": "number"
+                  },
+                  "rate": {
+                    "type": "number"
+                  },
+                  "description": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true
+              }
+            },
+            "expiredAt": {
+              "type": "string"
+            },
+            "redirectUrl": {
+              "type": "string"
+            },
+            "tax": {
+              "type": "number"
+            },
+            "paymentMethod": {
+              "type": "string"
+            },
+            "cashtag": {
+              "type": "string"
+            },
+            "extraData": {
+              "type": "object",
+              "additionalProperties": {}
+            },
+            "notes": {
+              "type": "string"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "maximumOutputBytes": 262144
+      },
+      {
+        "id": "mayar.installment",
+        "mcpName": "installment",
+        "title": "Installment plans",
+        "description": "Installment (cicilan) plans. installment.dueDate is the day of month. Actions: list(status?,customerId?,limit?,after?) get(id) create(email,mobile,name,amount,installment{description,interest,tenure,dueDate}). Compact output; full:true for raw. Lists default limit 10, max 50.",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["list", "get", "create"]
+            },
+            "status": {
+              "type": "string"
+            },
+            "customerId": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "mobile": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "installment": {
+              "type": "object",
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "interest": {
+                  "type": "number"
+                },
+                "tenure": {
+                  "type": "number"
+                },
+                "dueDate": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": true
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "maximumOutputBytes": 262144
+      },
+      {
+        "id": "mayar.customer",
+        "mcpName": "customer",
+        "title": "Customers",
+        "description": "Customers. update merges the customer into toEmail. portal_link emails the customer. Actions: list(paymentLinkId?,startAt?,endAt?,limit?,after?) get(email) create(name,email,mobile) update(id,toEmail) portal_link(email). Compact output; full:true for raw. Lists default limit 10, max 50.",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["list", "get", "create", "update", "portal_link"]
+            },
+            "paymentLinkId": {
+              "type": "string"
+            },
+            "startAt": {
+              "type": "string"
+            },
+            "endAt": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "mobile": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "toEmail": {
+              "type": "string"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "maximumOutputBytes": 262144
+      },
+      {
+        "id": "mayar.transaction",
+        "mcpName": "transaction",
+        "title": "Transactions",
+        "description": "Transactions. Dates ISO 8601. Cursor paging: after=nextStartingAfter. get: id is the paymentLinkTransactionId of a list item, not its id. Actions: list(status?,customerId?,type?,paymentLinkId?,startAt?,endAt?,limit?,after?) unpaid(status?,customerId?,paymentLinkId?,startAt?,endAt?,limit?,after?) get(id) daily() by_product(id,limit?,after?). Compact output; full:true for raw. Lists default limit 10, max 50.",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["list", "unpaid", "get", "daily", "by_product"]
+            },
+            "status": {
+              "type": "string"
+            },
+            "customerId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "paymentLinkId": {
+              "type": "string"
+            },
+            "startAt": {
+              "type": "string"
+            },
+            "endAt": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "maximumOutputBytes": 262144
+      },
+      {
+        "id": "mayar.product",
+        "mcpName": "product",
+        "title": "Products and payment links",
+        "description": "Products/payment links, bundles. update/update_generic membership/saas/credit: no amount keeps price; 500..1e9. create_event: no ticket; activate in dashboard. update_event cannot change event address, online/offline or max tickets. Actions: list(type?,status?,search?,limit?,after?) by_type(type,...) get(id) create_generic(name,amount?,description?,...) create_payment_link(name,amount,description?,redirectUrl?,expiredAt?,...) create_digital(name,amount,description?,crossoutPrice?,variant?,...) create_event(name,startAt,eventStartAt,eventEndAt,expiredAt,amount,event{isOnlineEvent?,eventAddress?,maxTicket?}?) create_webinar(name,amount,eventUrl?,paymentType=paid|free?,...) update(id,name,amount?,description?,status?) update_digital|update_webinar|update_event|update_generic(id,name?,description?,amount?,redirectUrl?,expiredAt?,...) update_link(id,link) set_status(id,status=open|close|active|closed|unlisted) sort(type,productIds[]) bundles(limit?,after?) bundle(id). full:true for raw.",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "list",
+                "by_type",
+                "get",
+                "create_generic",
+                "create_payment_link",
+                "create_digital",
+                "create_event",
+                "create_webinar",
+                "update",
+                "update_digital",
+                "update_webinar",
+                "update_event",
+                "update_generic",
+                "update_link",
+                "set_status",
+                "sort",
+                "bundles",
+                "bundle"
+              ]
+            },
+            "type": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "search": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "description": {
+              "type": "string"
+            },
+            "redirectUrl": {
+              "type": "string"
+            },
+            "coverImage": {
+              "type": "string"
+            },
+            "expiredAt": {
+              "type": "string"
+            },
+            "notes": {
+              "type": "string"
+            },
+            "tax": {
+              "type": "number"
+            },
+            "crossoutPrice": {
+              "type": "number"
+            },
+            "variant": {
+              "type": "string"
+            },
+            "startAt": {
+              "type": "string"
+            },
+            "eventStartAt": {
+              "type": "string"
+            },
+            "eventEndAt": {
+              "type": "string"
+            },
+            "event": {
+              "type": "object",
+              "additionalProperties": {}
+            },
+            "eventUrl": {
+              "type": "string"
+            },
+            "paymentType": {
+              "type": "string"
+            },
+            "terms": {
+              "type": "string"
+            },
+            "link": {
+              "type": "string"
+            },
+            "productIds": {
+              "type": "array"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "maximumOutputBytes": 262144
+      },
+      {
+        "id": "mayar.payment",
+        "mcpName": "payment",
+        "title": "Payment requests",
+        "description": "Single payment requests. create expires in 1h unless expiredAt. Actions: list(status?,type?,search?,limit?,after?) get(id) create(name,amount,email?,mobile?,description?,notes?,redirectUrl?,expiredAt?,paymentMethod?,cashtag?,extraData?) update(id,amount,notes?,paymentMethod?,cashtag?,...) set_status(id,status=open|close|active|closed|unlisted). Compact output; full:true for raw. Lists default limit 10, max 50.",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["list", "get", "create", "update", "set_status"]
+            },
+            "status": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "search": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "email": {
+              "type": "string"
+            },
+            "mobile": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "notes": {
+              "type": "string"
+            },
+            "redirectUrl": {
+              "type": "string"
+            },
+            "expiredAt": {
+              "type": "string"
+            },
+            "paymentMethod": {
+              "type": "string"
+            },
+            "cashtag": {
+              "type": "string"
+            },
+            "extraData": {
+              "type": "object",
+              "additionalProperties": {}
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "maximumOutputBytes": 262144
+      },
+      {
+        "id": "mayar.membership",
+        "mcpName": "membership",
+        "title": "Memberships",
+        "description": "Memberships: members, tiers, membership products. Member id is the 8-char member code (e.g. H3SZQEMD), not the UUID. cancel_member stops a membership. Actions: members(productId,limit?,after?) member(id,productId) add_member(productId,membershipTierId,customerInfo{name,email,mobile},membershipMonthlyPeriod) update_member(id,productId,status?,membershipTierId?,...) cancel_member(id,productId,reason?) member_invoice(id,productId,description?,expiredAt?) tiers(productId,limit?,after?) tier_get(id,productId) tier_create(productId,name,description,periods[{monthPeriod?,amount?,credit?,isLifetime?}],...) product_get(id) product_create(name,description,membershipInfo{showMembers,type=MEMBERSHIP|SAAS|CREDIT,...},...). Compact output; full:true for raw. Lists default limit 10, max 50.",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "members",
+                "member",
+                "add_member",
+                "update_member",
+                "cancel_member",
+                "member_invoice",
+                "tiers",
+                "tier_get",
+                "tier_create",
+                "product_get",
+                "product_create"
+              ]
+            },
+            "productId": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "membershipTierId": {
+              "type": "string"
+            },
+            "customerInfo": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "mobile": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": true
+            },
+            "membershipMonthlyPeriod": {
+              "type": "number"
+            },
+            "status": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "expiredAt": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "periods": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "monthPeriod": {
+                    "type": "number"
+                  },
+                  "amount": {
+                    "type": "number"
+                  },
+                  "credit": {
+                    "type": "number"
+                  },
+                  "isLifetime": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": true
+              }
+            },
+            "membershipInfo": {
+              "type": "object",
+              "properties": {
+                "showMembers": {
+                  "type": "boolean"
+                },
+                "type": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": true
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "maximumOutputBytes": 262144
+      },
+      {
+        "id": "mayar.credit",
+        "mcpName": "credit",
+        "title": "Credit wallets",
+        "description": "Credit wallets for credit-based memberships. add/spend change a customer's balance. Actions: balance(customerId,productId,membershipTierId?) add(customerId,productId,amount) spend(customerId,productId,amount) history(customerId,productId,page?,limit?) register_usage(productId,customerInfo{name,email,mobile},trialCredit?) register_membership(productId,membershipTierId?,customerInfo{name,email,mobile},trialCredit?,membershipMonthlyPeriod) checkout(productId,customerInfo{name,email,mobile},creditAmount). Compact output; full:true for raw. Lists default limit 10, max 50.",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "balance",
+                "add",
+                "spend",
+                "history",
+                "register_usage",
+                "register_membership",
+                "checkout"
+              ]
+            },
+            "customerId": {
+              "type": "string"
+            },
+            "productId": {
+              "type": "string"
+            },
+            "membershipTierId": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "page": {
+              "type": "number"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "customerInfo": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "mobile": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": true
+            },
+            "trialCredit": {
+              "type": "number"
+            },
+            "membershipMonthlyPeriod": {
+              "type": "number"
+            },
+            "creditAmount": {
+              "type": "number"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "maximumOutputBytes": 262144
+      },
+      {
+        "id": "mayar.coupon",
+        "mcpName": "coupon",
+        "title": "Coupons",
+        "description": "Coupons. check: exists and active. validate: usable for a product (no final price). create returns couponCodes. Actions: list(status?,search?,productId?,limit?,after?) get(id) check(couponCode) validate(couponCode,paymentLinkId,amount,membershipTierId?) create(name,code,type=percentage|fixed|monetary,value,minimumPurchase?,totalCoupons?,expiredAt?,productIds?). Compact output; full:true for raw. Lists default limit 10, max 50.",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["list", "get", "check", "validate", "create"]
+            },
+            "status": {
+              "type": "string"
+            },
+            "search": {
+              "type": "string"
+            },
+            "productId": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "couponCode": {
+              "type": "string"
+            },
+            "paymentLinkId": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "membershipTierId": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "code": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "value": {
+              "type": "number"
+            },
+            "minimumPurchase": {
+              "type": "number"
+            },
+            "totalCoupons": {
+              "type": "number"
+            },
+            "expiredAt": {
+              "type": "string"
+            },
+            "productIds": {
+              "type": "array"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "maximumOutputBytes": 262144
+      },
+      {
+        "id": "mayar.webhook",
+        "mcpName": "webhook",
+        "title": "Webhooks",
+        "description": "Webhooks. get_url reads the registered URL (Mayar returns it in a customer detail as user.urlHook). set_url replaces it. test: Mayar needs a valid urlHook but sends the test event to the registered URL. Actions: history(status?,type?,startAt?,endAt?,limit?,after?) new_history(status?,type?,limit?,after?) get_url(email?) set_url(urlHook) test(urlHook) retry(id). Compact output; full:true for raw. Lists default limit 10, max 50.",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["history", "new_history", "get_url", "set_url", "test", "retry"]
+            },
+            "status": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "startAt": {
+              "type": "string"
+            },
+            "endAt": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "urlHook": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "maximumOutputBytes": 262144
+      },
+      {
+        "id": "mayar.review",
+        "mcpName": "review",
+        "title": "Reviews",
+        "description": "Product reviews and ratings. Actions: list(status?,paymentLinkId?,rating?,limit?,after?) product(paymentLinkId,limit?,after?) customer(paymentLinkId,customerId) product_stats(paymentLinkId) merchant_stats() create(paymentLinkId,customerEmail,rating,message?) update(id,paymentLinkId,customerEmail,rating?,message?,status?) bulk_status(paymentLinkId,reviewIds[],status). Compact output; full:true for raw. Lists default limit 10, max 50.",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "list",
+                "product",
+                "customer",
+                "product_stats",
+                "merchant_stats",
+                "create",
+                "update",
+                "bulk_status"
+              ]
+            },
+            "status": {
+              "type": "string"
+            },
+            "paymentLinkId": {
+              "type": "string"
+            },
+            "rating": {
+              "type": "number"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "customerId": {
+              "type": "string"
+            },
+            "customerEmail": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "reviewIds": {
+              "type": "array"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "maximumOutputBytes": 262144
+      },
+      {
+        "id": "mayar.qr",
+        "mcpName": "qr",
+        "title": "QRIS codes",
+        "description": "QRIS: dynamic (one amount, new code) or static (merchant QR). Actions: dynamic(amount) static(). Compact output; full:true for raw. Lists default limit 10, max 50.",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["dynamic", "static"]
+            },
+            "amount": {
+              "type": "number"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "maximumOutputBytes": 262144
+      },
+      {
+        "id": "mayar.license",
+        "mcpName": "license",
+        "title": "License keys",
+        "description": "License keys: product license codes, SaaS licenses, software licenses. Actions: verify(code,productLinkId?) software_verify(licenseCode,productId) saas_activate(licenseCode,productId) saas_deactivate(licenseCode,productId) saas_verify(licenseCode,productId). Compact output; full:true for raw. Lists default limit 10, max 50.",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "verify",
+                "software_verify",
+                "saas_activate",
+                "saas_deactivate",
+                "saas_verify"
+              ]
+            },
+            "code": {
+              "type": "string"
+            },
+            "productLinkId": {
+              "type": "string"
+            },
+            "licenseCode": {
+              "type": "string"
+            },
+            "productId": {
+              "type": "string"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "maximumOutputBytes": 262144
+      },
+      {
+        "id": "mayar.search_docs",
+        "mcpName": "search_docs",
+        "title": "Search Mayar docs",
+        "description": "Search docs.mayar.id (API reference, features, webhooks). Returns titles, URLs, mayar://docs URIs and snippets.",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "minLength": 1
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8
+            }
+          },
+          "required": ["query"],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "maximumOutputBytes": 262144
+      }
+    ]
+  },
+  "config": {
+    "revision": 1,
+    "fields": []
+  },
+  "allowedHosts": ["mcp.mayar.id"],
+  "protocolPolicy": {
+    "catalogCompatibility": "reviewed-subset",
+    "maximumCatalogPages": 10
+  },
+  "evidenceUrls": ["https://mcp.mayar.id/", "https://docs.mayar.id/"],
+  "verificationNotes": "tools/list from https://mcp.mayar.id/mcp (Mayar's recommended streamable HTTP endpoint, server mayar-mcp 1.0.0) captured 15 lean tools on 2026-12-06 with a placeholder key in sandbox; the catalog needs no valid key. Input schemas are verbatim. Each tool takes an action argument; account, transaction and search_docs are annotated read-only and allow by default, and the other 12 mix reads with creating, changing, closing or cancelling payments, products, customers, memberships, credit balances, coupons, reviews, licenses and the webhook URL, so they ask first. The product description exceeds 1,000 characters and is condensed from Mayar's own text, keeping every action. The Owner pastes their own API key from Mayar Dashboard > Integration > API Keys and names an environment; the Vault-owned adapter sends the key unchanged as the Authorization header and the environment as the Environment header (production calls api.mayar.id, sandbox api.mayar.io; Mayar accepts either case and refuses any other value with HTTP 400). The account status action makes no API call, so no reviewed bootstrap verifies the key and the connection is opaque. Mayar bills nothing for MCP calls; payment fees follow the Owner's Mayar plan. Live keyed invocation through Supernala, privacy review and production acceptance remain pending."
+}
