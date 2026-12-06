@@ -1,0 +1,1926 @@
+{
+  "schemaVersion": 1,
+  "identity": {
+    "marketplaceId": "supernala-public",
+    "publisherNamespace": "supernala",
+    "pluginSlug": "mayar",
+    "semanticVersion": "1.0.1"
+  },
+  "reviewId": "mayar-1.0.1-environment-options-v1",
+  "reviewer": "Claude Code agent source and authority review; Owner approval is the merge of this file",
+  "reviewedAt": 1796571177839,
+  "artifactDigest": null,
+  "authorityBeforeIdentity": {
+    "marketplaceId": "supernala-public",
+    "publisherNamespace": "supernala",
+    "pluginSlug": "mayar",
+    "semanticVersion": "1.0.0"
+  },
+  "authorityBeforeReleaseDigest": "6de820b07274d8fc4d98aa4d54fc8d0e3c78a2613e92921da0dda09d7e61b781",
+  "authorityBefore": {
+    "runtimeKind": "managed-remote-mcp",
+    "authenticationKind": "api-key",
+    "requestedScopes": [],
+    "endpoint": "https://mcp.mayar.id/mcp",
+    "endpointRegistrationId": "mayar-mcp-v1",
+    "providerRegistrationId": "mayar-api-key-v1",
+    "providerDefinitionDigest": null,
+    "authStrategy": {
+      "schemaVersion": 1,
+      "profile": "api-key",
+      "providerRegistrationId": "mayar-api-key-v1",
+      "fields": [
+        {
+          "key": "api_key",
+          "label": "Mayar API key",
+          "secret": true,
+          "minimumLength": 16,
+          "maximumLength": 8192
+        },
+        {
+          "key": "environment",
+          "label": "Environment: production or sandbox",
+          "secret": false,
+          "minimumLength": 7,
+          "maximumLength": 10
+        }
+      ],
+      "delivery": [
+        {
+          "kind": "header",
+          "field": "api_key",
+          "headerName": "authorization",
+          "encoding": "raw"
+        },
+        {
+          "kind": "header",
+          "field": "environment",
+          "headerName": "environment",
+          "encoding": "raw"
+        }
+      ],
+      "identity": {
+        "kind": "opaque-connection",
+        "displayLabel": "Mayar"
+      },
+      "resources": {
+        "kind": "none"
+      }
+    },
+    "tools": [
+      {
+        "id": "mayar.account",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["status", "balance", "channels", "stats"]
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.invoice",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "list",
+                "get",
+                "by_email",
+                "create",
+                "update",
+                "close",
+                "reopen",
+                "set_status"
+              ]
+            },
+            "status": {
+              "type": "string"
+            },
+            "search": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "mobile": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "quantity": {
+                    "type": "number"
+                  },
+                  "rate": {
+                    "type": "number"
+                  },
+                  "description": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true
+              }
+            },
+            "expiredAt": {
+              "type": "string"
+            },
+            "redirectUrl": {
+              "type": "string"
+            },
+            "tax": {
+              "type": "number"
+            },
+            "paymentMethod": {
+              "type": "string"
+            },
+            "cashtag": {
+              "type": "string"
+            },
+            "extraData": {
+              "type": "object",
+              "additionalProperties": {}
+            },
+            "notes": {
+              "type": "string"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.installment",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["list", "get", "create"]
+            },
+            "status": {
+              "type": "string"
+            },
+            "customerId": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "mobile": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "installment": {
+              "type": "object",
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "interest": {
+                  "type": "number"
+                },
+                "tenure": {
+                  "type": "number"
+                },
+                "dueDate": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": true
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.customer",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["list", "get", "create", "update", "portal_link"]
+            },
+            "paymentLinkId": {
+              "type": "string"
+            },
+            "startAt": {
+              "type": "string"
+            },
+            "endAt": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "mobile": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "toEmail": {
+              "type": "string"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.transaction",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["list", "unpaid", "get", "daily", "by_product"]
+            },
+            "status": {
+              "type": "string"
+            },
+            "customerId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "paymentLinkId": {
+              "type": "string"
+            },
+            "startAt": {
+              "type": "string"
+            },
+            "endAt": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.product",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "list",
+                "by_type",
+                "get",
+                "create_generic",
+                "create_payment_link",
+                "create_digital",
+                "create_event",
+                "create_webinar",
+                "update",
+                "update_digital",
+                "update_webinar",
+                "update_event",
+                "update_generic",
+                "update_link",
+                "set_status",
+                "sort",
+                "bundles",
+                "bundle"
+              ]
+            },
+            "type": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "search": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "description": {
+              "type": "string"
+            },
+            "redirectUrl": {
+              "type": "string"
+            },
+            "coverImage": {
+              "type": "string"
+            },
+            "expiredAt": {
+              "type": "string"
+            },
+            "notes": {
+              "type": "string"
+            },
+            "tax": {
+              "type": "number"
+            },
+            "crossoutPrice": {
+              "type": "number"
+            },
+            "variant": {
+              "type": "string"
+            },
+            "startAt": {
+              "type": "string"
+            },
+            "eventStartAt": {
+              "type": "string"
+            },
+            "eventEndAt": {
+              "type": "string"
+            },
+            "event": {
+              "type": "object",
+              "additionalProperties": {}
+            },
+            "eventUrl": {
+              "type": "string"
+            },
+            "paymentType": {
+              "type": "string"
+            },
+            "terms": {
+              "type": "string"
+            },
+            "link": {
+              "type": "string"
+            },
+            "productIds": {
+              "type": "array"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.payment",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["list", "get", "create", "update", "set_status"]
+            },
+            "status": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "search": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "email": {
+              "type": "string"
+            },
+            "mobile": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "notes": {
+              "type": "string"
+            },
+            "redirectUrl": {
+              "type": "string"
+            },
+            "expiredAt": {
+              "type": "string"
+            },
+            "paymentMethod": {
+              "type": "string"
+            },
+            "cashtag": {
+              "type": "string"
+            },
+            "extraData": {
+              "type": "object",
+              "additionalProperties": {}
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.membership",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "members",
+                "member",
+                "add_member",
+                "update_member",
+                "cancel_member",
+                "member_invoice",
+                "tiers",
+                "tier_get",
+                "tier_create",
+                "product_get",
+                "product_create"
+              ]
+            },
+            "productId": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "membershipTierId": {
+              "type": "string"
+            },
+            "customerInfo": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "mobile": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": true
+            },
+            "membershipMonthlyPeriod": {
+              "type": "number"
+            },
+            "status": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "expiredAt": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "periods": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "monthPeriod": {
+                    "type": "number"
+                  },
+                  "amount": {
+                    "type": "number"
+                  },
+                  "credit": {
+                    "type": "number"
+                  },
+                  "isLifetime": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": true
+              }
+            },
+            "membershipInfo": {
+              "type": "object",
+              "properties": {
+                "showMembers": {
+                  "type": "boolean"
+                },
+                "type": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": true
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.credit",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "balance",
+                "add",
+                "spend",
+                "history",
+                "register_usage",
+                "register_membership",
+                "checkout"
+              ]
+            },
+            "customerId": {
+              "type": "string"
+            },
+            "productId": {
+              "type": "string"
+            },
+            "membershipTierId": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "page": {
+              "type": "number"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "customerInfo": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "mobile": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": true
+            },
+            "trialCredit": {
+              "type": "number"
+            },
+            "membershipMonthlyPeriod": {
+              "type": "number"
+            },
+            "creditAmount": {
+              "type": "number"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.coupon",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["list", "get", "check", "validate", "create"]
+            },
+            "status": {
+              "type": "string"
+            },
+            "search": {
+              "type": "string"
+            },
+            "productId": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "couponCode": {
+              "type": "string"
+            },
+            "paymentLinkId": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "membershipTierId": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "code": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "value": {
+              "type": "number"
+            },
+            "minimumPurchase": {
+              "type": "number"
+            },
+            "totalCoupons": {
+              "type": "number"
+            },
+            "expiredAt": {
+              "type": "string"
+            },
+            "productIds": {
+              "type": "array"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.webhook",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["history", "new_history", "get_url", "set_url", "test", "retry"]
+            },
+            "status": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "startAt": {
+              "type": "string"
+            },
+            "endAt": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "urlHook": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.review",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "list",
+                "product",
+                "customer",
+                "product_stats",
+                "merchant_stats",
+                "create",
+                "update",
+                "bulk_status"
+              ]
+            },
+            "status": {
+              "type": "string"
+            },
+            "paymentLinkId": {
+              "type": "string"
+            },
+            "rating": {
+              "type": "number"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "customerId": {
+              "type": "string"
+            },
+            "customerEmail": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "reviewIds": {
+              "type": "array"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.qr",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["dynamic", "static"]
+            },
+            "amount": {
+              "type": "number"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.license",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "verify",
+                "software_verify",
+                "saas_activate",
+                "saas_deactivate",
+                "saas_verify"
+              ]
+            },
+            "code": {
+              "type": "string"
+            },
+            "productLinkId": {
+              "type": "string"
+            },
+            "licenseCode": {
+              "type": "string"
+            },
+            "productId": {
+              "type": "string"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.search_docs",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "minLength": 1
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8
+            }
+          },
+          "required": ["query"],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      }
+    ],
+    "allowedHosts": ["mcp.mayar.id"],
+    "config": []
+  },
+  "authorityBeforeDigest": "96625cbb9442361bc83ae968cf2aa864972ed04c4369d6d80f9b2cc72c492e24",
+  "decision": "approved",
+  "sourceInputDigest": "9c5b894e31bab66914ad1f2503c2985b11d646160c9e471b635f87c916a42970",
+  "authentication": {
+    "kind": "none"
+  },
+  "authStrategy": {
+    "schemaVersion": 1,
+    "profile": "api-key",
+    "providerRegistrationId": "mayar-api-key-v1",
+    "fields": [
+      {
+        "key": "api_key",
+        "label": "Mayar API key",
+        "secret": true,
+        "minimumLength": 16,
+        "maximumLength": 8192
+      },
+      {
+        "key": "environment",
+        "label": "Environment",
+        "secret": false,
+        "minimumLength": 7,
+        "maximumLength": 10,
+        "options": ["production", "sandbox"],
+        "defaultOption": "production"
+      }
+    ],
+    "delivery": [
+      {
+        "kind": "header",
+        "field": "api_key",
+        "headerName": "authorization",
+        "encoding": "raw"
+      },
+      {
+        "kind": "header",
+        "field": "environment",
+        "headerName": "environment",
+        "encoding": "raw"
+      }
+    ],
+    "identity": {
+      "kind": "opaque-connection",
+      "displayLabel": "Mayar"
+    },
+    "resources": {
+      "kind": "none"
+    }
+  },
+  "catalogDigest": "456d1e7851185f4732316af3d0c70e15b2c8beb7206f43e0b173a864650558d3",
+  "configDigest": "e6ebf9c4674f06e5a34f3a0619d9caa13b618515eeff5f54267e104bd6400221",
+  "provenanceDigest": "2e3fbcf1a2cbc49c92ca84288baccd7c26d0274b41e4a802a91298410c2aa007",
+  "authorityAfter": {
+    "runtimeKind": "managed-remote-mcp",
+    "authenticationKind": "api-key",
+    "requestedScopes": [],
+    "endpoint": "https://mcp.mayar.id/mcp",
+    "endpointRegistrationId": "mayar-mcp-v1",
+    "providerRegistrationId": "mayar-api-key-v1",
+    "providerDefinitionDigest": null,
+    "authStrategy": {
+      "schemaVersion": 1,
+      "profile": "api-key",
+      "providerRegistrationId": "mayar-api-key-v1",
+      "fields": [
+        {
+          "key": "api_key",
+          "label": "Mayar API key",
+          "secret": true,
+          "minimumLength": 16,
+          "maximumLength": 8192
+        },
+        {
+          "key": "environment",
+          "label": "Environment",
+          "secret": false,
+          "minimumLength": 7,
+          "maximumLength": 10,
+          "options": ["production", "sandbox"],
+          "defaultOption": "production"
+        }
+      ],
+      "delivery": [
+        {
+          "kind": "header",
+          "field": "api_key",
+          "headerName": "authorization",
+          "encoding": "raw"
+        },
+        {
+          "kind": "header",
+          "field": "environment",
+          "headerName": "environment",
+          "encoding": "raw"
+        }
+      ],
+      "identity": {
+        "kind": "opaque-connection",
+        "displayLabel": "Mayar"
+      },
+      "resources": {
+        "kind": "none"
+      }
+    },
+    "tools": [
+      {
+        "id": "mayar.account",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["status", "balance", "channels", "stats"]
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.invoice",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "list",
+                "get",
+                "by_email",
+                "create",
+                "update",
+                "close",
+                "reopen",
+                "set_status"
+              ]
+            },
+            "status": {
+              "type": "string"
+            },
+            "search": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "mobile": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "quantity": {
+                    "type": "number"
+                  },
+                  "rate": {
+                    "type": "number"
+                  },
+                  "description": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true
+              }
+            },
+            "expiredAt": {
+              "type": "string"
+            },
+            "redirectUrl": {
+              "type": "string"
+            },
+            "tax": {
+              "type": "number"
+            },
+            "paymentMethod": {
+              "type": "string"
+            },
+            "cashtag": {
+              "type": "string"
+            },
+            "extraData": {
+              "type": "object",
+              "additionalProperties": {}
+            },
+            "notes": {
+              "type": "string"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.installment",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["list", "get", "create"]
+            },
+            "status": {
+              "type": "string"
+            },
+            "customerId": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "mobile": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "installment": {
+              "type": "object",
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "interest": {
+                  "type": "number"
+                },
+                "tenure": {
+                  "type": "number"
+                },
+                "dueDate": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": true
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.customer",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["list", "get", "create", "update", "portal_link"]
+            },
+            "paymentLinkId": {
+              "type": "string"
+            },
+            "startAt": {
+              "type": "string"
+            },
+            "endAt": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "mobile": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "toEmail": {
+              "type": "string"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.transaction",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["list", "unpaid", "get", "daily", "by_product"]
+            },
+            "status": {
+              "type": "string"
+            },
+            "customerId": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "paymentLinkId": {
+              "type": "string"
+            },
+            "startAt": {
+              "type": "string"
+            },
+            "endAt": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.product",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "list",
+                "by_type",
+                "get",
+                "create_generic",
+                "create_payment_link",
+                "create_digital",
+                "create_event",
+                "create_webinar",
+                "update",
+                "update_digital",
+                "update_webinar",
+                "update_event",
+                "update_generic",
+                "update_link",
+                "set_status",
+                "sort",
+                "bundles",
+                "bundle"
+              ]
+            },
+            "type": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "search": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "description": {
+              "type": "string"
+            },
+            "redirectUrl": {
+              "type": "string"
+            },
+            "coverImage": {
+              "type": "string"
+            },
+            "expiredAt": {
+              "type": "string"
+            },
+            "notes": {
+              "type": "string"
+            },
+            "tax": {
+              "type": "number"
+            },
+            "crossoutPrice": {
+              "type": "number"
+            },
+            "variant": {
+              "type": "string"
+            },
+            "startAt": {
+              "type": "string"
+            },
+            "eventStartAt": {
+              "type": "string"
+            },
+            "eventEndAt": {
+              "type": "string"
+            },
+            "event": {
+              "type": "object",
+              "additionalProperties": {}
+            },
+            "eventUrl": {
+              "type": "string"
+            },
+            "paymentType": {
+              "type": "string"
+            },
+            "terms": {
+              "type": "string"
+            },
+            "link": {
+              "type": "string"
+            },
+            "productIds": {
+              "type": "array"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.payment",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["list", "get", "create", "update", "set_status"]
+            },
+            "status": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "search": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "email": {
+              "type": "string"
+            },
+            "mobile": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "notes": {
+              "type": "string"
+            },
+            "redirectUrl": {
+              "type": "string"
+            },
+            "expiredAt": {
+              "type": "string"
+            },
+            "paymentMethod": {
+              "type": "string"
+            },
+            "cashtag": {
+              "type": "string"
+            },
+            "extraData": {
+              "type": "object",
+              "additionalProperties": {}
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.membership",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "members",
+                "member",
+                "add_member",
+                "update_member",
+                "cancel_member",
+                "member_invoice",
+                "tiers",
+                "tier_get",
+                "tier_create",
+                "product_get",
+                "product_create"
+              ]
+            },
+            "productId": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "membershipTierId": {
+              "type": "string"
+            },
+            "customerInfo": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "mobile": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": true
+            },
+            "membershipMonthlyPeriod": {
+              "type": "number"
+            },
+            "status": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "expiredAt": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "periods": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "monthPeriod": {
+                    "type": "number"
+                  },
+                  "amount": {
+                    "type": "number"
+                  },
+                  "credit": {
+                    "type": "number"
+                  },
+                  "isLifetime": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": true
+              }
+            },
+            "membershipInfo": {
+              "type": "object",
+              "properties": {
+                "showMembers": {
+                  "type": "boolean"
+                },
+                "type": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": true
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.credit",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "balance",
+                "add",
+                "spend",
+                "history",
+                "register_usage",
+                "register_membership",
+                "checkout"
+              ]
+            },
+            "customerId": {
+              "type": "string"
+            },
+            "productId": {
+              "type": "string"
+            },
+            "membershipTierId": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "page": {
+              "type": "number"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "customerInfo": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "mobile": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": true
+            },
+            "trialCredit": {
+              "type": "number"
+            },
+            "membershipMonthlyPeriod": {
+              "type": "number"
+            },
+            "creditAmount": {
+              "type": "number"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.coupon",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["list", "get", "check", "validate", "create"]
+            },
+            "status": {
+              "type": "string"
+            },
+            "search": {
+              "type": "string"
+            },
+            "productId": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "couponCode": {
+              "type": "string"
+            },
+            "paymentLinkId": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "number"
+            },
+            "membershipTierId": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "code": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "value": {
+              "type": "number"
+            },
+            "minimumPurchase": {
+              "type": "number"
+            },
+            "totalCoupons": {
+              "type": "number"
+            },
+            "expiredAt": {
+              "type": "string"
+            },
+            "productIds": {
+              "type": "array"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.webhook",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["history", "new_history", "get_url", "set_url", "test", "retry"]
+            },
+            "status": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "startAt": {
+              "type": "string"
+            },
+            "endAt": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "urlHook": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.review",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "list",
+                "product",
+                "customer",
+                "product_stats",
+                "merchant_stats",
+                "create",
+                "update",
+                "bulk_status"
+              ]
+            },
+            "status": {
+              "type": "string"
+            },
+            "paymentLinkId": {
+              "type": "string"
+            },
+            "rating": {
+              "type": "number"
+            },
+            "limit": {
+              "type": "number"
+            },
+            "after": {
+              "type": "string"
+            },
+            "customerId": {
+              "type": "string"
+            },
+            "customerEmail": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "reviewIds": {
+              "type": "array"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.qr",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["dynamic", "static"]
+            },
+            "amount": {
+              "type": "number"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.license",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "verify",
+                "software_verify",
+                "saas_activate",
+                "saas_deactivate",
+                "saas_verify"
+              ]
+            },
+            "code": {
+              "type": "string"
+            },
+            "productLinkId": {
+              "type": "string"
+            },
+            "licenseCode": {
+              "type": "string"
+            },
+            "productId": {
+              "type": "string"
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": true,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      {
+        "id": "mayar.search_docs",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "minLength": 1
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8
+            }
+          },
+          "required": ["query"],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        }
+      }
+    ],
+    "allowedHosts": ["mcp.mayar.id"],
+    "config": []
+  },
+  "authorityDigest": "53917ba49d36091d3c2b64313c3c3973e50e4486d18d101f38aa5da25b0dc179",
+  "authorityDiffDigest": "e05fb3f7dc66795ee3c2cca21eb51fc2532385db13e96a961456d334e1279200",
+  "releaseDigest": "3c588eded89f84520fa9d9aaec5f7f422678c0045918e3c5c689a25cf06953b1"
+}

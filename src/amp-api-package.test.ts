@@ -4,13 +4,18 @@ import path from "node:path";
 import { Result, Schema } from "effect";
 import { expect, it } from "vitest";
 import { buildPluginOpenApiReleaseBundle } from "./plugin-openapi-release-bundle.js";
-import { digestReleaseSharedInputs, releaseReviewFile, ReleaseReview } from "./release-bundle.js";
+import { PluginSha256 } from "./plugin-contract.js";
+import { releaseReviewFile, ReleaseReview } from "./release-bundle.js";
 import { PluginReleaseIdentity } from "./release-machine.js";
 
+// This review is published, so it stays bound to the shared release inputs of its day (main at
+// e4faaad). Credential field options changed those inputs later; rebuilding from today's sources
+// against that pinned digest proves the current compiler still yields what was reviewed.
+const publishedSharedInputDigest = PluginSha256.make(
+  "826858061f9b3584561dfea74ac2aa86b44dc42051d25099b9bd9545a1e5e32f",
+);
+
 it("binds the Amp review and offers thread reads and writes without deletes", async () => {
-  const index = Schema.decodeUnknownSync(
-    Schema.Struct({ sharedInputs: Schema.Array(Schema.NonEmptyString) }),
-  )(JSON.parse(await readFile("releases/index.json", "utf8")));
   const review = Schema.decodeUnknownSync(ReleaseReview, { onExcessProperty: "error" })(
     JSON.parse(
       await readFile(
@@ -31,7 +36,7 @@ it("binds the Amp review and offers thread reads and writes without deletes", as
     const built = await buildPluginOpenApiReleaseBundle({
       sourceDirectory: "plugins/amp-api",
       outputDirectory,
-      sharedInputDigest: await digestReleaseSharedInputs(index.sharedInputs),
+      sharedInputDigest: publishedSharedInputDigest,
       mergeCommit: "a".repeat(40),
       releaseOrdinal: 1,
       review,

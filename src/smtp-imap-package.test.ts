@@ -7,8 +7,16 @@ import { expect, it } from "vitest";
 import type { D1BatchTransport, D1Statement } from "./cloudflare-adapters.js";
 import { Phase1D1PublicationAdapter } from "./phase1-d1-publication-adapter.js";
 import { buildPluginOpenApiReleaseBundle } from "./plugin-openapi-release-bundle.js";
-import { digestReleaseSharedInputs, releaseReviewFile, ReleaseReview } from "./release-bundle.js";
+import { PluginSha256 } from "./plugin-contract.js";
+import { releaseReviewFile, ReleaseReview } from "./release-bundle.js";
 import { PluginReleaseIdentity } from "./release-machine.js";
+
+// This review is published, so it stays bound to the shared release inputs of its day (main at
+// e4faaad). Credential field options changed those inputs later; rebuilding from today's sources
+// against that pinned digest proves the current compiler still yields what was reviewed.
+const publishedSharedInputDigest = PluginSha256.make(
+  "826858061f9b3584561dfea74ac2aa86b44dc42051d25099b9bd9545a1e5e32f",
+);
 
 const readReview = async () =>
   Schema.decodeUnknownSync(ReleaseReview, { onExcessProperty: "error" })(
@@ -61,9 +69,6 @@ class SqliteTransport implements D1BatchTransport {
 }
 
 it("stages and finalizes against the vendored application schema", async () => {
-  const index = Schema.decodeUnknownSync(
-    Schema.Struct({ sharedInputs: Schema.Array(Schema.NonEmptyString) }),
-  )(JSON.parse(await readFile("releases/index.json", "utf8")));
   const outputDirectory = await mkdtemp(path.join(os.tmpdir(), "smtp-imap-staging-"));
   const database = new DatabaseSync(":memory:");
   try {
@@ -84,7 +89,7 @@ it("stages and finalizes against the vendored application schema", async () => {
     const candidate = await buildPluginOpenApiReleaseBundle({
       sourceDirectory: "plugins/smtp-imap",
       outputDirectory,
-      sharedInputDigest: await digestReleaseSharedInputs(index.sharedInputs),
+      sharedInputDigest: publishedSharedInputDigest,
       mergeCommit: "a".repeat(40),
       releaseOrdinal: 1,
       review: await readReview(),
@@ -116,16 +121,13 @@ it("stages and finalizes against the vendored application schema", async () => {
 });
 
 it("binds the Email (IMAP & SMTP) review to the in-Worker mail adapter origin", async () => {
-  const index = Schema.decodeUnknownSync(
-    Schema.Struct({ sharedInputs: Schema.Array(Schema.NonEmptyString) }),
-  )(JSON.parse(await readFile("releases/index.json", "utf8")));
   const review = await readReview();
   const outputDirectory = await mkdtemp(path.join(os.tmpdir(), "smtp-imap-release-"));
   try {
     const built = await buildPluginOpenApiReleaseBundle({
       sourceDirectory: "plugins/smtp-imap",
       outputDirectory,
-      sharedInputDigest: await digestReleaseSharedInputs(index.sharedInputs),
+      sharedInputDigest: publishedSharedInputDigest,
       mergeCommit: "a".repeat(40),
       releaseOrdinal: 1,
       review,

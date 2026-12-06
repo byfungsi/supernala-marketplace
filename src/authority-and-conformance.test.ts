@@ -585,7 +585,7 @@ describe("authority and protocol gates", () => {
     expect(Result.isSuccess(decoded)).toBe(true);
     if (Result.isFailure(decoded)) return;
 
-    expect(decoded.success.id).toBe("supernala-public:supernala:mayar@1.0.0");
+    expect(decoded.success.id).toBe("supernala-public:supernala:mayar@1.0.1");
     expect(decoded.success.endpoint).toBe("https://mcp.mayar.id/mcp");
     expect(decoded.success.allowedHosts).toEqual(["mcp.mayar.id"]);
     expect(decoded.success.scopes).toEqual([]);
@@ -597,10 +597,19 @@ describe("authority and protocol gates", () => {
       resources: { kind: "none" },
     });
     if (decoded.success.authStrategy?.profile !== "api-key") return;
-    // The key is secret; the environment is a plain choice the Owner can see and correct.
+    // The key is secret; the environment is a plain choice the Owner picks from Mayar's two
+    // accepted values, so a typo can no longer reach Mayar as an unknown Environment header.
     expect(decoded.success.authStrategy.fields).toMatchObject([
       { key: "api_key", label: "Mayar API key", secret: true },
-      { key: "environment", secret: false, minimumLength: 7, maximumLength: 10 },
+      {
+        key: "environment",
+        label: "Environment",
+        secret: false,
+        minimumLength: 7,
+        maximumLength: 10,
+        options: ["production", "sandbox"],
+        defaultOption: "production",
+      },
     ]);
     expect(decoded.success.authStrategy.delivery).toEqual([
       { kind: "header", field: "api_key", headerName: "authorization", encoding: "raw" },

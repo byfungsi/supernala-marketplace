@@ -1,6 +1,6 @@
 ---
 plugin: supernala-public:supernala:mayar
-revision: 1
+revision: 2
 ---
 
 # Set up Mayar
@@ -27,7 +27,7 @@ A production key only works with **production**, and a sandbox key only works wi
 
 1. Open **Marketplace → Apps → Mayar** and click **Install**.
 2. Paste the key into **Mayar API key**.
-3. Type `production` or `sandbox` into **Environment**, matching where the key comes from.
+3. Under **Environment**, keep **production** or choose **sandbox**, matching where the key comes from.
 4. Click **Save API key**. The key is encrypted in your Workspace; Bots never see it.
 5. Choose which Bots can use Mayar and click **Save changes**.
 
@@ -40,6 +40,5 @@ Supernala doesn't charge for Mayar calls. Mayar's usual fees for payments your c
 ## If something goes wrong
 
 - **A call says the API key is invalid or unauthorized**: check that the key matches the environment (a sandbox key with `sandbox`, a production key with `production`), then paste the whole key again.
-- **A call says the Environment header is unknown**: type exactly `production` or `sandbox`.
 - **A sandbox call fails with a server error**: Mayar's sandbox is sometimes unavailable; try again later or use production.
 - **You want to stop access**: remove the Bot's access or uninstall Mayar in Supernala, and delete the key under Integration → API Keys in Mayar.

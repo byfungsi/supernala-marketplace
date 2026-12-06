@@ -6,15 +6,16 @@ import { expect, it } from "vitest";
 import { compilePluginOpenApi } from "./plugin-openapi-compiler.js";
 import { buildPluginOpenApiReleaseBundle } from "./plugin-openapi-release-bundle.js";
 import { loadPluginOpenApiSource } from "./plugin-openapi-source.js";
-import { digestReleaseSharedInputs, ReleaseReview } from "./release-bundle.js";
+import { PluginSha256 } from "./plugin-contract.js";
+import { ReleaseReview } from "./release-bundle.js";
 import { buildManagedRemoteReleaseBundle } from "./remote-release-bundle.js";
 
-const sharedInputDigest = async () =>
-  digestReleaseSharedInputs(
-    Schema.decodeUnknownSync(Schema.Struct({ sharedInputs: Schema.Array(Schema.NonEmptyString) }))(
-      JSON.parse(await readFile("releases/index.json", "utf8")),
-    ).sharedInputs,
-  );
+// These reviews are published, so they stay bound to the shared release inputs of their day (main at
+// e4faaad). Credential field options changed those inputs later; rebuilding from today's sources
+// against that pinned digest proves the current compiler still yields what was reviewed.
+const publishedSharedInputDigest = PluginSha256.make(
+  "826858061f9b3584561dfea74ac2aa86b44dc42051d25099b9bd9545a1e5e32f",
+);
 
 const decodeReview = async (slug: string) =>
   Schema.decodeUnknownSync(ReleaseReview, { onExcessProperty: "error" })(
@@ -29,7 +30,7 @@ it("binds the WordPress Self-Hosted review and sends every tool to the Owner's o
     const built = await buildPluginOpenApiReleaseBundle({
       sourceDirectory: "plugins/wordpress-self-hosted",
       outputDirectory,
-      sharedInputDigest: await sharedInputDigest(),
+      sharedInputDigest: publishedSharedInputDigest,
       mergeCommit: "a".repeat(40),
       releaseOrdinal: 1,
       review: await decodeReview("wordpress-self-hosted"),
@@ -95,7 +96,7 @@ it("binds the WordPress.com review: lookups run freely and execute always asks",
     const built = await buildManagedRemoteReleaseBundle({
       sourceFile: "plugins/remotes/wordpress-com.json",
       outputDirectory,
-      sharedInputDigest: await sharedInputDigest(),
+      sharedInputDigest: publishedSharedInputDigest,
       mergeCommit: "a".repeat(40),
       releaseOrdinal: 1,
       review: await decodeReview("wordpress-com"),

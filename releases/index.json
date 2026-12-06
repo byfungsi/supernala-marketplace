@@ -246,7 +246,7 @@
       "sourceDirectory": "plugins/remotes/mayar.json",
       "kind": "managed-remote-mcp",
       "publicationEligible": true,
-      "reason": "Mayar through Mayar's hosted MCP server at mcp.mayar.id/mcp (2026-12-06): the Owner's own Mayar API key sent raw as the Authorization header, with an Owner-entered production or sandbox Environment header; Supernala supplies no key. All 15 lean tools of the tools/list, schemas verbatim (account, transaction and search_docs read and allow; the 12 tools that can create, change, close or cancel payments, products, customers, memberships, credits, coupons, reviews, licenses or the webhook URL ask first). Opaque connection: no reviewed bootstrap verifies the key. Live keyed invocation, privacy review, and production acceptance remain pending."
+      "reason": "Mayar through Mayar's hosted MCP server at mcp.mayar.id/mcp (2026-12-06): the Owner's own Mayar API key sent raw as the Authorization header, with an Environment header the Owner picks from production (default) or sandbox; Supernala supplies no key. 1.0.1 (2026-12-06) changes only that field from typed text to fixed options, relabelled Environment; tools and endpoint are unchanged. All 15 lean tools of the tools/list, schemas verbatim (account, transaction and search_docs read and allow; the 12 tools that can create, change, close or cancel payments, products, customers, memberships, credits, coupons, reviews, licenses or the webhook URL ask first). Opaque connection: no reviewed bootstrap verifies the key. Live keyed invocation, privacy review, and production acceptance remain pending."
     }
   ]
 }
