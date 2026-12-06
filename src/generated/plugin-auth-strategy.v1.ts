@@ -1,5 +1,5 @@
 // GENERATED from @supernala/domain auth contract v1.
-// Source SHA-256: 9000cc09bbb60d78e767ed19ff35174cdc71ea23df0e866de3cd28b1e4877998
+// Source SHA-256: a6e495206527f3c2fe8befd1de385de13d67d9352b3435abae02833c3d202088
 // Run `pnpm auth-contract:vendor <distribution-directory>`; do not edit.
 import { Schema } from "effect";
 import {
@@ -81,7 +81,20 @@ export const PluginAuthProfile = Schema.Literals([
 /** Author-facing authentication profile implemented by one reusable Connection strategy. */
 export type PluginAuthProfile = typeof PluginAuthProfile.Type;
 
-/** One Owner-entered secret field whose value remains in the Plugin credential Vault. */
+/**
+ * One fixed value an Owner may pick for a non-secret credential field, such as `production`.
+ * Visible ASCII with inner spaces only, because the value may be delivered as a header.
+ */
+export const PluginCredentialFieldOption = Schema.String.pipe(
+  Schema.check(Schema.isLengthBetween(1, 64)),
+  Schema.check(Schema.isPattern(/^[!-~](?:[ -~]*[!-~])?$/u)),
+);
+
+/**
+ * One Owner-entered field whose value remains in the Plugin credential Vault. A non-secret field
+ * may list fixed `options`, so the Owner picks one instead of typing, and an optional
+ * `defaultOption` preselected from them.
+ */
 export const PluginCredentialField = Schema.Struct({
   key: Schema.String.pipe(
     Schema.check(Schema.isLengthBetween(1, 64)),
@@ -91,7 +104,32 @@ export const PluginCredentialField = Schema.Struct({
   secret: Schema.Boolean,
   minimumLength: Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 8_192 }))),
   maximumLength: Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 8_192 }))),
-});
+  options: Schema.optionalKey(
+    Schema.Array(PluginCredentialFieldOption).pipe(
+      Schema.check(Schema.isLengthBetween(1, 16)),
+      Schema.check(Schema.isUnique()),
+    ),
+  ),
+  defaultOption: Schema.optionalKey(PluginCredentialFieldOption),
+}).pipe(
+  Schema.check(
+    Schema.makeFilter(
+      (field) =>
+        field.options === undefined
+          ? field.defaultOption === undefined
+          : !field.secret &&
+            field.options.every(
+              (option) =>
+                option.length >= field.minimumLength && option.length <= field.maximumLength,
+            ) &&
+            (field.defaultOption === undefined || field.options.includes(field.defaultOption)),
+      {
+        expected:
+          "options only on a non-secret field, each within its length bounds, with defaultOption one of them",
+      },
+    ),
+  ),
+);
 
 /** One Owner-entered secret field whose value remains in the Plugin credential Vault. */
 export interface PluginCredentialField extends Schema.Schema.Type<typeof PluginCredentialField> {}

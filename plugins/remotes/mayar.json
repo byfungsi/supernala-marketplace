@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "status": "reviewed-publishable",
-  "id": "supernala-public:supernala:mayar@1.0.0",
+  "id": "supernala-public:supernala:mayar@1.0.1",
   "marketplaceId": "supernala-public",
   "publisherNamespace": "supernala",
   "pluginSlug": "mayar",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": "Mayar",
   "description": "Mayar's hosted MCP server for Indonesian payments: invoices, payment requests, products and payment links, customers, transactions, memberships, credit wallets, coupons, QRIS codes, installments, reviews, license keys and webhooks, connected with the Owner's own Mayar API key in production or sandbox",
   "license": "LicenseRef-Provider-Service",
@@ -32,10 +32,12 @@
       },
       {
         "key": "environment",
-        "label": "Environment: production or sandbox",
+        "label": "Environment",
         "secret": false,
         "minimumLength": 7,
-        "maximumLength": 10
+        "maximumLength": 10,
+        "options": ["production", "sandbox"],
+        "defaultOption": "production"
       }
     ],
     "delivery": [
@@ -62,7 +64,7 @@
   },
   "scopes": [],
   "catalog": {
-    "id": "mayar-mcp-catalog-20261206",
+    "id": "mayar-mcp-catalog-20261206-v2",
     "schemaVersion": 1,
     "digest": "456d1e7851185f4732316af3d0c70e15b2c8beb7206f43e0b173a864650558d3",
     "tools": [
@@ -1007,5 +1009,5 @@
     "maximumCatalogPages": 10
   },
   "evidenceUrls": ["https://mcp.mayar.id/", "https://docs.mayar.id/"],
-  "verificationNotes": "tools/list from https://mcp.mayar.id/mcp (Mayar's recommended streamable HTTP endpoint, server mayar-mcp 1.0.0) captured 15 lean tools on 2026-12-06 with a placeholder key in sandbox; the catalog needs no valid key. Input schemas are verbatim. Each tool takes an action argument; account, transaction and search_docs are annotated read-only and allow by default, and the other 12 mix reads with creating, changing, closing or cancelling payments, products, customers, memberships, credit balances, coupons, reviews, licenses and the webhook URL, so they ask first. The product description exceeds 1,000 characters and is condensed from Mayar's own text, keeping every action. The Owner pastes their own API key from Mayar Dashboard > Integration > API Keys and names an environment; the Vault-owned adapter sends the key unchanged as the Authorization header and the environment as the Environment header (production calls api.mayar.id, sandbox api.mayar.io; Mayar accepts either case and refuses any other value with HTTP 400). The account status action makes no API call, so no reviewed bootstrap verifies the key and the connection is opaque. Mayar bills nothing for MCP calls; payment fees follow the Owner's Mayar plan. Live keyed invocation through Supernala, privacy review and production acceptance remain pending."
+  "verificationNotes": "tools/list from https://mcp.mayar.id/mcp (Mayar's recommended streamable HTTP endpoint, server mayar-mcp 1.0.0) captured 15 lean tools on 2026-12-06 with a placeholder key in sandbox; the catalog needs no valid key. Input schemas are verbatim. Each tool takes an action argument; account, transaction and search_docs are annotated read-only and allow by default, and the other 12 mix reads with creating, changing, closing or cancelling payments, products, customers, memberships, credit balances, coupons, reviews, licenses and the webhook URL, so they ask first. The product description exceeds 1,000 characters and is condensed from Mayar's own text, keeping every action. The Owner pastes their own API key from Mayar Dashboard > Integration > API Keys and picks production (the default) or sandbox from a fixed list (1.0.1; 1.0.0 had a typed field); the Vault-owned adapter sends the key unchanged as the Authorization header and the environment as the Environment header (production calls api.mayar.id, sandbox api.mayar.io; Mayar accepts either case and refuses any other value with HTTP 400). The account status action makes no API call, so no reviewed bootstrap verifies the key and the connection is opaque. Mayar bills nothing for MCP calls; payment fees follow the Owner's Mayar plan. Live keyed invocation through Supernala, privacy review and production acceptance remain pending."
 }

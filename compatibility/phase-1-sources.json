@@ -79,8 +79,8 @@
     "status": "staged-not-deployed",
     "applicationBaseCommit": "d763ad32db5b69a7b706de76f2de9e6b147fd672",
     "files": {
-      "packages/domain/src/plugin-auth-strategy.ts": "9000cc09bbb60d78e767ed19ff35174cdc71ea23df0e866de3cd28b1e4877998",
-      "packages/domain/schema/plugin-auth-strategy-definition.v1.schema.json": "86fd84b9423957c96905ac86d968c16f4a184074262e40df8d86b8d5d0f77910",
+      "packages/domain/src/plugin-auth-strategy.ts": "a6e495206527f3c2fe8befd1de385de13d67d9352b3435abae02833c3d202088",
+      "packages/domain/schema/plugin-auth-strategy-definition.v1.schema.json": "edc866734af899164d7eb9df53e151b44e998a7632b71ddebde239547e09f6ea",
       "apps/api/src/plugin-api-key-auth-strategy.ts": "cd9eb836d22d9394b105e4a36f0c964d020b7fa24787ad9e5015b74978ac72fa",
       "apps/api/src/plugin-integration-families.ts": "a400213f5de2aa34d055448ccd5e0e591a028db58eaa4c48387338b239fd3f71"
     },
