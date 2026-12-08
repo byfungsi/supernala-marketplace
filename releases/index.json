@@ -144,7 +144,7 @@
       "sourceDirectory": "plugins/remotes/cloudflare.json",
       "kind": "managed-remote-mcp",
       "publicationEligible": true,
-      "reason": "Owner-authorized authenticated tools/list capture of the 4-tool Cloudflare API code-mode catalog with 62 bounded scopes; execute requires approval; live consent, privacy review, and production acceptance remain pending"
+      "reason": "Owner-authorized authenticated tools/list capture of the 4-tool Cloudflare API code-mode catalog with 62 bounded scopes; execute requires approval. 1.0.1 (2026-12-08) accepts a consent the Owner narrowed on Cloudflare's screen (requested-subset granted scopes) on new cloudflare-oauth-v2 and cloudflare-mcp-v2 registrations; tools, scopes and endpoint are unchanged. Live consent, privacy review, and production acceptance remain pending"
     },
     {
       "sourceDirectory": "plugins/remotes/posthog.json",
