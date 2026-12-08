@@ -14,6 +14,14 @@ CREATE TABLE "account" (
   "updatedAt" INTEGER NOT NULL
 );
 
+CREATE TABLE account_study_queue (
+  connection_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL,
+  queued_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
 CREATE TABLE active_inference_runtime_policy (
   singleton INTEGER PRIMARY KEY NOT NULL CHECK (singleton = 1),
   policy_revision TEXT NOT NULL REFERENCES inference_runtime_policy_publications(policy_revision),
@@ -37,6 +45,31 @@ CREATE TABLE agent_agent_direct_conversations (
   second_agent_id TEXT NOT NULL REFERENCES agent_profiles(agent_id),
   status TEXT NOT NULL CHECK (status IN ('active', 'retired')),
   CHECK (first_agent_id < second_agent_id)
+) WITHOUT ROWID;
+
+CREATE TABLE agent_backend_choices (
+  agent_id TEXT NOT NULL REFERENCES agent_profiles(agent_id),
+  user_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  backend_json TEXT NOT NULL CHECK (json_valid(backend_json)),
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (agent_id, user_id)
+) WITHOUT ROWID;
+
+CREATE TABLE agent_backends (
+  agent_id TEXT PRIMARY KEY NOT NULL REFERENCES agent_profiles(agent_id),
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  backend_json TEXT NOT NULL CHECK (json_valid(backend_json)),
+  set_by_user_id TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE agent_bot_creation_operations (
+  operation_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  caller_agent_id TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL
 ) WITHOUT ROWID;
 
 CREATE TABLE agent_browser_screenshot_grants (
@@ -71,6 +104,44 @@ CREATE TABLE agent_carousel_export_grants (
   PRIMARY KEY (workspace_id, grant_id)
 );
 
+CREATE TABLE agent_chat_design_exports (
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  agent_id TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  invocation_id TEXT NOT NULL,
+  design_id TEXT NOT NULL,
+  revision INTEGER NOT NULL CHECK (revision >= 1),
+  file_id TEXT NOT NULL,
+  grant_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (workspace_id, agent_id, conversation_id, invocation_id, file_id)
+);
+
+CREATE TABLE agent_conversation_file_reads (
+  agent_id TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  file_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  first_read_at INTEGER NOT NULL,
+  PRIMARY KEY (agent_id, conversation_id, file_id)
+) WITHOUT ROWID;
+
+CREATE TABLE agent_document_export_grants (
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  agent_id TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  work_id TEXT NOT NULL,
+  invocation_id TEXT NOT NULL,
+  execution_id TEXT NOT NULL,
+  generation INTEGER NOT NULL CHECK (generation >= 1),
+  profile_version INTEGER NOT NULL CHECK (profile_version >= 1),
+  upload_operation_id TEXT NOT NULL,
+  file_id TEXT NOT NULL REFERENCES workspace_files(file_id),
+  grant_id TEXT NOT NULL REFERENCES workspace_file_grants(grant_id),
+  grant_version INTEGER NOT NULL CHECK (grant_version = 1),
+  PRIMARY KEY (workspace_id, grant_id)
+);
+
 CREATE TABLE agent_image_generation_grants (
   workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
   agent_id TEXT NOT NULL,
@@ -86,6 +157,16 @@ CREATE TABLE agent_image_generation_grants (
   grant_version INTEGER NOT NULL CHECK (grant_version = 1),
   PRIMARY KEY (workspace_id, grant_id)
 );
+
+CREATE TABLE agent_pinned_resources (
+  owner_id TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  resource_kind TEXT NOT NULL,
+  resource_id TEXT NOT NULL,
+  position INTEGER NOT NULL CHECK (position >= 0),
+  pinned_at INTEGER NOT NULL,
+  PRIMARY KEY (owner_id, agent_id, resource_kind, resource_id)
+) WITHOUT ROWID;
 
 CREATE TABLE agent_plugin_grants (
   grant_id TEXT PRIMARY KEY NOT NULL,
@@ -114,6 +195,16 @@ CREATE TABLE agent_profiles (
   status TEXT NOT NULL CHECK (status IN ('active', 'archived')),
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE agent_question_agent_message_watermarks (
+  owner_id TEXT NOT NULL REFERENCES "user"("id"),
+  conversation_id TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  message_sequence INTEGER NOT NULL CHECK (message_sequence >= 1),
+  message_id TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (owner_id, conversation_id, agent_id)
 ) WITHOUT ROWID;
 
 CREATE TABLE agent_question_owner_message_watermarks (
@@ -156,8 +247,33 @@ CREATE TABLE "agent_questions" (
   superseded_at INTEGER, admission_owner_message_sequence INTEGER NOT NULL DEFAULT 0
 CHECK (admission_owner_message_sequence >= 0), agent_work_id TEXT, form_definition_json TEXT
   CHECK (form_definition_json IS NULL OR (json_valid(form_definition_json) AND length(CAST(form_definition_json AS BLOB)) <= 65536)), form_answer_json TEXT
-  CHECK (form_answer_json IS NULL OR (json_valid(form_answer_json) AND length(CAST(form_answer_json AS BLOB)) <= 65536)), detail_answer_deadline_at INTEGER,
+  CHECK (form_answer_json IS NULL OR (json_valid(form_answer_json) AND length(CAST(form_answer_json AS BLOB)) <= 65536)), detail_answer_deadline_at INTEGER, closed_reason TEXT CHECK (
+  closed_reason IS NULL OR closed_reason IN (
+    'message',
+    'turn-ended',
+    'owner-stopped',
+    'authorization-changed',
+    'context-changed',
+    'conversation-deleted',
+    'work-ended'
+  )
+), answered_by_user_id TEXT,
   UNIQUE (owner_id, client_operation_id)
+) WITHOUT ROWID;
+
+CREATE TABLE "agent_resource_assignments" (
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  agent_id TEXT NOT NULL,
+  resource_kind TEXT NOT NULL
+    CHECK (resource_kind IN (
+      'tracker', 'database', 'site', 'form', 'design', 'portal', 'document', 'dashboard'
+    )),
+  resource_id TEXT NOT NULL,
+  label TEXT NOT NULL,
+  assigned_at INTEGER NOT NULL,
+  removed_at INTEGER,
+  PRIMARY KEY (workspace_id, agent_id, resource_kind, resource_id),
+  FOREIGN KEY (workspace_id, agent_id) REFERENCES workspace_agents(workspace_id, agent_id)
 ) WITHOUT ROWID;
 
 CREATE TABLE agent_skill_assignments (
@@ -229,6 +345,19 @@ CREATE TABLE artifact_creation_operations (
   revision_id TEXT NOT NULL REFERENCES artifact_revisions(revision_id),
   PRIMARY KEY (workspace_id, operation_id),
   FOREIGN KEY (revision_id, workspace_id) REFERENCES artifact_revisions(revision_id, workspace_id)
+) WITHOUT ROWID;
+
+CREATE TABLE artifact_prepared_legacy_sweeps (
+  workspace_id TEXT PRIMARY KEY NOT NULL,
+  swept_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE artifact_prepared_object_files (
+  object_key TEXT NOT NULL,
+  file_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (object_key, file_id)
 ) WITHOUT ROWID;
 
 CREATE TABLE artifact_references (
@@ -330,6 +459,18 @@ CREATE TABLE billing_checkout_product_events (
   created_at INTEGER NOT NULL
 );
 
+CREATE TABLE bot_area_understandings (
+  agent_id TEXT PRIMARY KEY NOT NULL,
+  owner_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  memory_id TEXT NOT NULL,
+  memory_version INTEGER NOT NULL CHECK (memory_version >= 1),
+  understanding_json TEXT NOT NULL CHECK (json_valid(understanding_json)),
+  input_fingerprint TEXT NOT NULL,
+  learned_at INTEGER NOT NULL,
+  suggestions_reviewed_at INTEGER
+) WITHOUT ROWID;
+
 CREATE TABLE "bot_chat_operations" (
   owner_id TEXT NOT NULL REFERENCES "user"("id"),
   client_operation_id TEXT NOT NULL,
@@ -347,6 +488,336 @@ CREATE TABLE "bot_chat_operations" (
   PRIMARY KEY (owner_id, client_operation_id)
 ) WITHOUT ROWID;
 
+CREATE TABLE bot_connector_access_people (
+  connector_id TEXT NOT NULL REFERENCES bot_connectors(connector_id),
+  scope TEXT NOT NULL,
+  external_user_id TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  added_at INTEGER NOT NULL,
+  PRIMARY KEY (connector_id, scope, external_user_id)
+) WITHOUT ROWID;
+
+CREATE TABLE bot_connector_chats (
+  chat_id TEXT PRIMARY KEY NOT NULL,
+  connector_id TEXT NOT NULL REFERENCES bot_connectors(connector_id),
+  external_chat_id TEXT NOT NULL,
+  external_thread_id TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL CHECK (kind IN ('dm', 'group', 'channel')),
+  title TEXT NOT NULL,
+  conversation_id TEXT,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'bound', 'removed', 'unbound')),
+  last_activity_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+, access TEXT NOT NULL DEFAULT 'owner'
+  CHECK (access IN ('owner', 'picked', 'everyone')), guest_shared_memory INTEGER NOT NULL DEFAULT 1
+  CHECK (guest_shared_memory IN (0, 1)), guest_external_user_id TEXT, instructions TEXT NOT NULL DEFAULT ''
+  CHECK (length(instructions) <= 2000), instructions_version INTEGER NOT NULL DEFAULT 0
+  CHECK (instructions_version >= 0), inherit_app INTEGER NOT NULL DEFAULT 1
+  CHECK (inherit_app IN (0, 1))) WITHOUT ROWID;
+
+CREATE TABLE bot_connector_guest_digests (
+  workspace_id TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  local_date TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('writing', 'posted', 'skipped', 'failed')),
+  covered_from INTEGER NOT NULL,
+  covered_until INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (workspace_id, agent_id, local_date)
+) WITHOUT ROWID;
+
+CREATE TABLE bot_connector_guest_sessions (
+  session_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  connector_id TEXT NOT NULL,
+  scope TEXT NOT NULL,
+  external_user_id TEXT NOT NULL,
+  guest_name TEXT NOT NULL,
+  chat_title TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  machine_id TEXT NOT NULL,
+  grant_key TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  handed_to_owner_at INTEGER
+) WITHOUT ROWID;
+
+CREATE TABLE bot_connector_guest_turns (
+  turn_id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  connector_id TEXT NOT NULL,
+  platform TEXT NOT NULL CHECK (platform IN ('telegram', 'slack')),
+  conversation_id TEXT NOT NULL,
+  -- The Bridged chat's title ("#support"), or the Guest DM Group's.
+  chat_title TEXT NOT NULL,
+  guest_external_user_id TEXT NOT NULL,
+  -- The Guest's message that started the turn, at most 500 characters.
+  question TEXT NOT NULL,
+  needs_owner TEXT CHECK (needs_owner IN ('defer', 'unanswered')),
+  -- The Bot's reply that set `needs_owner`, at most 500 characters; NULL otherwise.
+  reply TEXT,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE bot_connector_inbound (
+  dedup_key TEXT PRIMARY KEY NOT NULL,
+  connector_id TEXT NOT NULL REFERENCES bot_connectors(connector_id),
+  payload_json TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('received', 'leased', 'dispatched', 'ignored', 'failed')),
+  reason TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  lease_until INTEGER,
+  received_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE bot_connector_instruction_versions (
+  connector_id TEXT NOT NULL REFERENCES bot_connectors(connector_id),
+  layer TEXT NOT NULL,
+  version INTEGER NOT NULL CHECK (version >= 1),
+  text TEXT NOT NULL CHECK (length(text) <= 2000),
+  saved_by TEXT NOT NULL CHECK (saved_by IN ('owner', 'bot')),
+  saved_at INTEGER NOT NULL,
+  PRIMARY KEY (connector_id, layer, version)
+) WITHOUT ROWID;
+
+CREATE TABLE bot_connector_link_codes (
+  code_digest TEXT PRIMARY KEY NOT NULL,
+  connector_id TEXT NOT NULL REFERENCES bot_connectors(connector_id),
+  status TEXT NOT NULL CHECK (status IN ('issued', 'consumed', 'superseded')),
+  expires_at INTEGER NOT NULL,
+  consumed_by TEXT,
+  consumed_at INTEGER,
+  created_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE bot_connector_machine_approvals (
+  approval_id TEXT PRIMARY KEY NOT NULL,
+  -- The asking tool call, so a retried call never asks twice.
+  request_key TEXT NOT NULL UNIQUE,
+  workspace_id TEXT NOT NULL,
+  owner_user_id TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  connector_id TEXT NOT NULL,
+  platform TEXT NOT NULL CHECK (platform IN ('telegram', 'slack')),
+  scope TEXT NOT NULL,
+  external_user_id TEXT NOT NULL,
+  guest_name TEXT NOT NULL,
+  chat_title TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  machine_id TEXT NOT NULL,
+  machine_name TEXT NOT NULL,
+  action TEXT NOT NULL CHECK (action IN ('start', 'prompt')),
+  mode TEXT NOT NULL CHECK (mode IN ('read-only', 'full-access')),
+  project_name TEXT,
+  session_id TEXT,
+  request_text TEXT NOT NULL,
+  request_json TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'declined', 'stale', 'expired')),
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  decided_at INTEGER,
+  result_session_id TEXT
+) WITHOUT ROWID;
+
+CREATE TABLE bot_connector_machine_cards (
+  connector_id TEXT NOT NULL REFERENCES bot_connectors(connector_id),
+  scope TEXT NOT NULL,
+  machine_id TEXT NOT NULL,
+  added_at INTEGER NOT NULL,
+  PRIMARY KEY (connector_id, scope, machine_id)
+) WITHOUT ROWID;
+
+CREATE TABLE bot_connector_machine_grants (
+  connector_id TEXT NOT NULL REFERENCES bot_connectors(connector_id),
+  scope TEXT NOT NULL,
+  person TEXT NOT NULL,
+  -- The person's name as the chat app showed it when the Owner gave them a row ('' for everyone).
+  display_name TEXT NOT NULL DEFAULT '',
+  machine_key TEXT NOT NULL,
+  level TEXT NOT NULL CHECK (level IN ('off', 'ask', 'read-only', 'full')),
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (connector_id, scope, person, machine_key)
+) WITHOUT ROWID;
+
+CREATE TABLE bot_connector_machine_reviewed (
+  agent_id TEXT NOT NULL,
+  machine_id TEXT NOT NULL,
+  reviewed_at INTEGER NOT NULL,
+  PRIMARY KEY (agent_id, machine_id)
+) WITHOUT ROWID;
+
+CREATE TABLE bot_connector_notices (
+  connector_id TEXT NOT NULL REFERENCES bot_connectors(connector_id),
+  external_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  period TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (connector_id, external_id, kind, period)
+) WITHOUT ROWID;
+
+CREATE TABLE bot_connector_routes (
+  conversation_id TEXT PRIMARY KEY NOT NULL,
+  connector_id TEXT NOT NULL REFERENCES bot_connectors(connector_id),
+  updated_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE bot_connector_seen (
+  connector_id TEXT NOT NULL REFERENCES bot_connectors(connector_id),
+  -- The chat's chat_id, or 'dm' for the Connector's DMs.
+  scope TEXT NOT NULL,
+  external_user_id TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  last_seen_at INTEGER NOT NULL,
+  PRIMARY KEY (connector_id, scope, external_user_id)
+) WITHOUT ROWID;
+
+CREATE TABLE bot_connectors (
+  connector_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  owner_user_id TEXT NOT NULL REFERENCES "user"("id"),
+  agent_id TEXT NOT NULL REFERENCES agent_profiles(agent_id),
+  platform TEXT NOT NULL CHECK (platform IN ('telegram', 'slack')),
+  external_bot_id TEXT NOT NULL,
+  external_bot_username TEXT NOT NULL,
+  external_bot_name TEXT NOT NULL,
+  credential_json TEXT,
+  webhook_secret_digest TEXT,
+  status TEXT NOT NULL CHECK (status IN ('linking', 'active', 'paused', 'attention', 'disconnected')),
+  attention_reason TEXT CHECK (attention_reason IS NULL OR attention_reason IN ('token-revoked', 'moved')),
+  owner_platform_user_id TEXT,
+  owner_platform_username TEXT,
+  peer_bots INTEGER NOT NULL DEFAULT 0 CHECK (peer_bots IN (0, 1)),
+  private_memory INTEGER NOT NULL DEFAULT 1 CHECK (private_memory IN (0, 1)),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+, signing_secret_json TEXT, external_team_id TEXT, external_app_id TEXT, proactive INTEGER NOT NULL DEFAULT 1, dm_access TEXT NOT NULL DEFAULT 'owner'
+  CHECK (dm_access IN ('owner', 'picked', 'everyone')), dm_guest_shared_memory INTEGER NOT NULL DEFAULT 1
+  CHECK (dm_guest_shared_memory IN (0, 1)), dm_instructions TEXT NOT NULL DEFAULT ''
+  CHECK (length(dm_instructions) <= 2000), dm_instructions_version INTEGER NOT NULL DEFAULT 0
+  CHECK (dm_instructions_version >= 0), app_instructions TEXT NOT NULL DEFAULT ''
+  CHECK (length(app_instructions) <= 2000), app_instructions_version INTEGER NOT NULL DEFAULT 0
+  CHECK (app_instructions_version >= 0), telegram_updates_version INTEGER NOT NULL DEFAULT 1) WITHOUT ROWID;
+
+CREATE TABLE bot_template_drafts (
+  draft_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  owner_id TEXT NOT NULL,
+  client_operation_id TEXT NOT NULL,
+  source_kind TEXT NOT NULL CHECK (source_kind IN ('bot', 'scratch')),
+  source_agent_id TEXT,
+  creator_kind TEXT NOT NULL CHECK (creator_kind IN ('owner', 'agent')),
+  creator_agent_id TEXT,
+  creator_conversation_id TEXT,
+  revision INTEGER NOT NULL CHECK (revision >= 1),
+  status TEXT NOT NULL
+    CHECK (status IN ('editing', 'confirmed', 'saved', 'superseded', 'discarded')),
+  state_json TEXT NOT NULL CHECK (json_valid(state_json)),
+  confirmed_revision INTEGER,
+  template_id TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  CHECK ((source_kind = 'bot') = (source_agent_id IS NOT NULL)),
+  CHECK ((creator_kind = 'agent') = (creator_agent_id IS NOT NULL AND creator_conversation_id IS NOT NULL)),
+  CHECK ((status = 'confirmed') <= (confirmed_revision IS NOT NULL)),
+  CHECK ((status = 'saved') = (template_id IS NOT NULL)),
+  UNIQUE (workspace_id, client_operation_id)
+) WITHOUT ROWID;
+
+CREATE TABLE browser_routine_runs (
+  run_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  routine_id TEXT NOT NULL REFERENCES browser_routines(routine_id),
+  version INTEGER NOT NULL,
+  agent_id TEXT NOT NULL,
+  trigger_kind TEXT NOT NULL CHECK (trigger_kind IN ('owner', 'agent', 'schedule', 'service')),
+  trigger_json TEXT NOT NULL,
+  dry_run INTEGER NOT NULL CHECK (dry_run IN (0, 1)),
+  -- Groups the runs of one list run; NULL for a single run.
+  batch_id TEXT,
+  batch_index INTEGER,
+  status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'paused', 'succeeded', 'failed', 'stopped')),
+  stop_reason TEXT,
+  current_step INTEGER NOT NULL DEFAULT 0 CHECK (current_step >= 0),
+  step_count INTEGER NOT NULL CHECK (step_count >= 1),
+  output_json TEXT,
+  error_json TEXT,
+  started_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  finished_at INTEGER
+) WITHOUT ROWID;
+
+CREATE TABLE browser_routine_schedules (
+  schedule_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  routine_id TEXT NOT NULL REFERENCES browser_routines(routine_id),
+  -- A canary schedule always runs as a dry run, so a site change shows up before a real run fails.
+  kind TEXT NOT NULL CHECK (kind IN ('run', 'canary')),
+  every_minutes INTEGER NOT NULL CHECK (every_minutes BETWEEN 15 AND 43200),
+  input_json TEXT NOT NULL,
+  next_run_at INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('active', 'paused', 'archived')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE browser_routine_versions (
+  routine_id TEXT NOT NULL REFERENCES browser_routines(routine_id),
+  version INTEGER NOT NULL CHECK (version >= 1),
+  definition_json TEXT NOT NULL CHECK (length(definition_json) <= 200000),
+  -- What made this version: an edit, or a repair a run proposed.
+  source TEXT NOT NULL CHECK (source IN ('owner', 'agent', 'repair')),
+  source_agent_id TEXT,
+  source_run_id TEXT,
+  note TEXT CHECK (note IS NULL OR length(note) <= 500),
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (routine_id, version)
+) WITHOUT ROWID;
+
+CREATE TABLE browser_routines (
+  routine_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  agent_id TEXT NOT NULL,
+  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
+  description TEXT NOT NULL CHECK (length(description) <= 500),
+  domain_match TEXT CHECK (domain_match IS NULL OR length(domain_match) <= 300),
+  current_version INTEGER NOT NULL CHECK (current_version >= 1),
+  -- The version the Owner allowed to run unattended (schedules, Services, lists); NULL means none.
+  unattended_version INTEGER,
+  created_by_kind TEXT NOT NULL CHECK (created_by_kind IN ('owner', 'agent')),
+  created_by_agent_id TEXT,
+  status TEXT NOT NULL CHECK (status IN ('active', 'archived')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  CHECK ((created_by_kind = 'agent') = (created_by_agent_id IS NOT NULL))
+) WITHOUT ROWID;
+
+CREATE TABLE "browser_secret_inputs" (
+  input_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  created_by_user_id TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  question_id TEXT NOT NULL,
+  environment_name TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('username', 'password', 'otp', 'api-key', 'text')),
+  browser_origin TEXT,
+  reusable INTEGER NOT NULL DEFAULT 0 CHECK (reusable IN (0, 1)),
+  encrypted_value_json TEXT CHECK (encrypted_value_json IS NULL OR json_valid(encrypted_value_json)),
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL CHECK (expires_at > created_at),
+  consumed_at INTEGER,
+  last_used_at INTEGER,
+  CHECK (reusable = 1 OR browser_origin IS NOT NULL),
+  CHECK (reusable = 0 OR kind <> 'otp'),
+  CHECK (reusable = 0 OR consumed_at IS NULL),
+  UNIQUE (question_id, environment_name),
+  FOREIGN KEY (workspace_id, created_by_user_id)
+    REFERENCES workspace_memberships(workspace_id, user_id)
+) WITHOUT ROWID;
+
 CREATE TABLE calendar_authorization_attempts (
   state_digest TEXT PRIMARY KEY NOT NULL,
   owner_id TEXT NOT NULL REFERENCES "user"("id"),
@@ -355,7 +826,7 @@ CREATE TABLE calendar_authorization_attempts (
   code_verifier_envelope TEXT NOT NULL,
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL
-) WITHOUT ROWID;
+, actor_user_id TEXT) WITHOUT ROWID;
 
 CREATE TABLE calendar_event_links (
   integration_id TEXT NOT NULL REFERENCES calendar_integrations("integration_id"),
@@ -365,7 +836,7 @@ CREATE TABLE calendar_event_links (
   mirrored_version INTEGER NOT NULL CHECK (mirrored_version >= 1),
   external_revision TEXT NOT NULL,
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL, mirrored_attendees TEXT,
   PRIMARY KEY (integration_id, event_id)
 ) WITHOUT ROWID;
 
@@ -400,7 +871,8 @@ CREATE TABLE "calendar_events" (
   recurrence_rule TEXT,
   series_event_id TEXT REFERENCES "calendar_events"(event_id),
   original_starts_at INTEGER
-) WITHOUT ROWID;
+, attendees TEXT, conference_kind TEXT
+  CHECK (conference_kind IS NULL OR conference_kind = 'google-meet'), conference_join_url TEXT, organizer TEXT) WITHOUT ROWID;
 
 CREATE TABLE calendar_integrations (
   integration_id TEXT PRIMARY KEY NOT NULL,
@@ -421,12 +893,19 @@ CREATE TABLE calendar_integrations (
   sync_failure_reason TEXT,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
-) WITHOUT ROWID;
+, external_account_id TEXT, default_for_new_events INTEGER NOT NULL DEFAULT 0
+  CHECK (default_for_new_events IN (0, 1)), connected_by_user_id TEXT) WITHOUT ROWID;
+
+CREATE TABLE carousel_export_files (
+  file_id TEXT PRIMARY KEY NOT NULL,
+  carousel_id TEXT NOT NULL REFERENCES carousels (carousel_id),
+  revision INTEGER NOT NULL CHECK (revision >= 1)
+);
 
 CREATE TABLE "carousel_exports" (
   carousel_id TEXT NOT NULL REFERENCES carousels (carousel_id),
   revision INTEGER NOT NULL CHECK (revision >= 1),
-  format TEXT NOT NULL CHECK (format IN ('pdf', 'png', 'pptx')),
+  format TEXT NOT NULL CHECK (format IN ('pdf', 'png', 'pptx', 'gif')),
   -- 0 is every slide; otherwise the 1-based slide number.
   slide INTEGER NOT NULL CHECK (slide >= 0),
   renderer_version TEXT NOT NULL,
@@ -457,7 +936,7 @@ CREATE TABLE carousels (
   updated_at INTEGER NOT NULL,
   deleted_at INTEGER
 , kind TEXT NOT NULL DEFAULT 'carousel'
-  CHECK (kind IN ('carousel', 'slides', 'poster')), workspace_id TEXT REFERENCES workspaces (workspace_id));
+  CHECK (kind IN ('carousel', 'slides', 'poster')), workspace_id TEXT REFERENCES workspaces (workspace_id), open_edit_session TEXT);
 
 CREATE TABLE ceramic_search_attempts (
   operation_id TEXT PRIMARY KEY,
@@ -539,7 +1018,7 @@ CREATE TABLE conversation_projections (
   status TEXT NOT NULL CHECK (status IN ('provisioning', 'active', 'soft-deleted')),
   version INTEGER NOT NULL CHECK (version >= 1),
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL, label TEXT CHECK (label IS NULL OR length(label) BETWEEN 1 AND 40),
   UNIQUE (owner_id, client_operation_id)
 ) WITHOUT ROWID;
 
@@ -560,6 +1039,24 @@ CREATE TABLE currency_rate_cache (
   lease_until INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE dashboard_app_snapshots (
+  dashboard_id TEXT NOT NULL,
+  connection_id TEXT NOT NULL,
+  tool_id TEXT NOT NULL,
+  arguments_digest TEXT NOT NULL,
+  value_json TEXT NOT NULL,
+  refreshed_at INTEGER NOT NULL,
+  PRIMARY KEY (dashboard_id, connection_id, tool_id, arguments_digest)
+);
+
+CREATE TABLE dashboard_request_windows (
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  scope TEXT NOT NULL,
+  window_started_at INTEGER NOT NULL,
+  request_count INTEGER NOT NULL CHECK (request_count >= 1),
+  PRIMARY KEY (workspace_id, scope)
+) WITHOUT ROWID;
+
 CREATE TABLE dashboards (
   dashboard_id TEXT PRIMARY KEY NOT NULL,
   owner_id TEXT NOT NULL REFERENCES "user"("id"),
@@ -572,6 +1069,17 @@ CREATE TABLE dashboards (
   updated_at INTEGER NOT NULL
 );
 
+CREATE TABLE database_indexed_properties (
+  database_id TEXT NOT NULL REFERENCES workspace_databases(database_id),
+  property TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('building', 'ready')),
+  -- The last record ID the build pass filled; NULL before the first step.
+  filled_through TEXT,
+  requested_at INTEGER NOT NULL,
+  ready_at INTEGER,
+  PRIMARY KEY (database_id, property)
+) WITHOUT ROWID;
+
 CREATE TABLE database_operation_receipts (
   workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
   operation_id TEXT NOT NULL,
@@ -579,6 +1087,14 @@ CREATE TABLE database_operation_receipts (
   fingerprint TEXT NOT NULL,
   result_json TEXT NOT NULL, portal_authority_fingerprint TEXT,
   PRIMARY KEY(workspace_id, operation_id)
+) WITHOUT ROWID;
+
+CREATE TABLE database_record_values (
+  database_id TEXT NOT NULL,
+  property TEXT NOT NULL,
+  record_id TEXT NOT NULL,
+  value,
+  PRIMARY KEY (database_id, property, record_id)
 ) WITHOUT ROWID;
 
 CREATE TABLE database_records (
@@ -641,6 +1157,75 @@ CREATE TABLE dataset_rows (
   updated_at INTEGER NOT NULL
 );
 
+CREATE TABLE document_file_references (
+  document_id TEXT NOT NULL REFERENCES workspace_documents(document_id),
+  file_id TEXT NOT NULL,
+  PRIMARY KEY (document_id, file_id)
+) WITHOUT ROWID;
+
+CREATE TABLE document_operation_receipts (
+  workspace_id TEXT NOT NULL,
+  operation_id TEXT NOT NULL,
+  document_id TEXT NOT NULL REFERENCES workspace_documents(document_id),
+  fingerprint TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (workspace_id, operation_id)
+) WITHOUT ROWID;
+
+CREATE TABLE dream_reports (
+  owner_id TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  run_id TEXT NOT NULL,
+  -- 'owner' or 'user:<userId>'.
+  audience_key TEXT NOT NULL,
+  audience_user_id TEXT,
+  headline TEXT NOT NULL,
+  lines_json TEXT NOT NULL,
+  suggestion_count INTEGER NOT NULL CHECK (suggestion_count >= 0),
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (owner_id, agent_id, run_id, audience_key)
+) WITHOUT ROWID;
+
+CREATE TABLE dream_skill_changes (
+  change_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  run_id TEXT NOT NULL,
+  action TEXT NOT NULL CHECK (action IN ('create', 'update', 'refused', 'conflict')),
+  skill_id TEXT,
+  from_version INTEGER,
+  to_version INTEGER,
+  refusal_reason TEXT,
+  signals_json TEXT NOT NULL CHECK (json_valid(signals_json) AND json_type(signals_json) = 'array'),
+  other_agent_ids_json TEXT NOT NULL CHECK (
+    json_valid(other_agent_ids_json) AND json_type(other_agent_ids_json) = 'array'
+  ),
+  created_at INTEGER NOT NULL,
+  CHECK (action NOT IN ('create', 'update') OR (skill_id IS NOT NULL AND to_version IS NOT NULL)),
+  CHECK (action <> 'refused' OR refusal_reason IS NOT NULL)
+);
+
+CREATE TABLE "dream_suggestions" (
+  suggestion_id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  fingerprint TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN (
+    'move-reminder-time', 'add-reminder', 'cancel-reminder', 'add-interest', 'change-monitor',
+    'teach-as-skill', 'create-watch', 'create-routine-watch'
+  )),
+  title TEXT NOT NULL,
+  detail TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  audience_user_id TEXT,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'accepted', 'dismissed')),
+  run_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  answered_at INTEGER,
+  answered_by TEXT
+);
+
 CREATE TABLE form_operation_receipts (
   workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
   operation_id TEXT NOT NULL,
@@ -670,6 +1255,33 @@ CREATE TABLE form_submissions (
   CHECK (original_json IS NULL OR json_valid(original_json)),
   PRIMARY KEY (form_id, operation_id),
   FOREIGN KEY (form_id, revision) REFERENCES form_publication_revisions(form_id, revision)
+) WITHOUT ROWID;
+
+CREATE TABLE gateway_light_models (
+  coding_agent TEXT NOT NULL CHECK (coding_agent IN ('claude-code', 'codex', 'opencode', 'pi')),
+  rank INTEGER NOT NULL CHECK (rank BETWEEN 0 AND 1000),
+  match TEXT NOT NULL CHECK (length(match) BETWEEN 1 AND 200),
+  PRIMARY KEY (coding_agent, rank)
+) WITHOUT ROWID;
+
+CREATE TABLE gateway_usage_operations (
+  operation_id TEXT PRIMARY KEY NOT NULL CHECK (length(operation_id) BETWEEN 1 AND 300),
+  workspace_id TEXT NOT NULL,
+  recorded_at INTEGER NOT NULL,
+  purpose TEXT NOT NULL CHECK (purpose IN ('reply', 'light')),
+  machine_id TEXT NOT NULL,
+  provider_id TEXT NOT NULL,
+  model TEXT,
+  activity_kind TEXT,
+  activity_id TEXT,
+  agent_id TEXT,
+  conversation_id TEXT,
+  service_id TEXT,
+  run_id TEXT,
+  input_tokens INTEGER NOT NULL DEFAULT 0 CHECK (input_tokens >= 0),
+  output_tokens INTEGER NOT NULL DEFAULT 0 CHECK (output_tokens >= 0),
+  cache_read_tokens INTEGER NOT NULL DEFAULT 0 CHECK (cache_read_tokens >= 0),
+  cache_write_tokens INTEGER NOT NULL DEFAULT 0 CHECK (cache_write_tokens >= 0)
 ) WITHOUT ROWID;
 
 CREATE TABLE human_agent_direct_conversations (
@@ -774,6 +1386,229 @@ CREATE TABLE inference_runtime_policy_refresh_status (
   ))
 );
 
+CREATE TABLE machine_pairings (
+  pairing_id TEXT PRIMARY KEY NOT NULL,
+  user_code TEXT NOT NULL CHECK (length(user_code) = 9),
+  public_key TEXT NOT NULL CHECK (length(public_key) = 43),
+  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 64),
+  operating_system TEXT NOT NULL CHECK (operating_system IN ('macos', 'linux', 'windows')),
+  -- SHA-256 of the requesting address, used only to bound pending pairings per address.
+  client_address_digest TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'approved', 'denied', 'expired')),
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  decided_at INTEGER,
+  decided_by_user_id TEXT,
+  workspace_id TEXT,
+  machine_id TEXT REFERENCES machines(machine_id)
+, purpose TEXT NOT NULL DEFAULT 'any'
+  CHECK (purpose IN ('any', 'team')), excluded_workspace_ids TEXT NOT NULL DEFAULT '[]') WITHOUT ROWID;
+
+CREATE TABLE machine_people (
+  machine_id TEXT NOT NULL REFERENCES machines(machine_id),
+  user_id TEXT NOT NULL,
+  session_mode_cap TEXT NOT NULL CHECK (session_mode_cap IN ('read-only', 'full-access')),
+  granted_by_user_id TEXT NOT NULL,
+  granted_at INTEGER NOT NULL,
+  PRIMARY KEY (machine_id, user_id)
+) WITHOUT ROWID;
+
+CREATE TABLE machine_projects (
+  project_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  machine_id TEXT NOT NULL REFERENCES machines(machine_id),
+  path TEXT NOT NULL CHECK (length(path) BETWEEN 1 AND 4096),
+  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+  default_coding_agent TEXT CHECK (default_coding_agent IN ('claude-code', 'codex', 'opencode', 'pi')),
+  default_model TEXT CHECK (length(default_model) BETWEEN 1 AND 200),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  archived_at INTEGER
+) WITHOUT ROWID;
+
+CREATE TABLE machine_selected_agents (
+  machine_id TEXT NOT NULL REFERENCES machines(machine_id),
+  agent_id TEXT NOT NULL,
+  PRIMARY KEY (machine_id, agent_id)
+) WITHOUT ROWID;
+
+CREATE TABLE machine_session_participants (
+  session_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  user_id TEXT NOT NULL,
+  invited_by_user_id TEXT NOT NULL,
+  joined_at INTEGER NOT NULL,
+  PRIMARY KEY (session_id, user_id)
+) WITHOUT ROWID;
+
+CREATE TABLE machine_session_settings (
+  workspace_id TEXT PRIMARY KEY NOT NULL REFERENCES workspaces(workspace_id),
+  auto_delete_days INTEGER CHECK (auto_delete_days BETWEEN 1 AND 3650),
+  updated_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE "machine_session_tombstones" (
+  session_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL,
+  machine_id TEXT NOT NULL,
+  deleted_at INTEGER NOT NULL,
+  freed_bytes INTEGER NOT NULL CHECK (freed_bytes >= 0),
+  reason TEXT NOT NULL CHECK (reason IN ('owner', 'agent', 'auto-delete', 'machine')),
+  deleted_by_agent_id TEXT,
+  conversation_id TEXT,
+  deleted_by_machine_id TEXT,
+  deleted_by_machine_session_id TEXT,
+  purged_at INTEGER
+, deleted_by_user_id TEXT, worktree_path TEXT
+  CHECK (worktree_path IS NULL OR length(worktree_path) BETWEEN 1 AND 4096)) WITHOUT ROWID;
+
+CREATE TABLE machine_sessions (
+  session_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  machine_id TEXT NOT NULL REFERENCES machines(machine_id),
+  coding_agent TEXT NOT NULL CHECK (coding_agent IN ('claude-code', 'codex', 'opencode', 'pi')),
+  model TEXT,
+  cwd TEXT NOT NULL CHECK (length(cwd) BETWEEN 1 AND 4096),
+  mode TEXT NOT NULL CHECK (mode IN ('read-only', 'full-access')),
+  title TEXT NOT NULL CHECK (length(title) <= 200),
+  created_by_kind TEXT NOT NULL CHECK (created_by_kind IN ('owner', 'agent', 'import')),
+  created_by_agent_id TEXT,
+  status TEXT NOT NULL CHECK (status IN ('idle', 'running', 'failed', 'ended')),
+  imported INTEGER NOT NULL DEFAULT 0 CHECK (imported IN (0, 1)),
+  native_session_id TEXT,
+  last_sequence INTEGER NOT NULL DEFAULT 0 CHECK (last_sequence >= 0),
+  -- Stored transcript bytes; they count toward the Workspace File Storage Quota.
+  counted_bytes INTEGER NOT NULL DEFAULT 0 CHECK (counted_bytes >= 0),
+  queued_prompts INTEGER NOT NULL DEFAULT 0 CHECK (queued_prompts >= 0),
+  -- The coding agent's latest unanswered question, as JSON; cleared by the next prompt.
+  open_question_json TEXT,
+  created_at INTEGER NOT NULL,
+  last_activity_at INTEGER NOT NULL, project_id TEXT REFERENCES machine_projects(project_id), last_turn_id TEXT, last_turn_outcome TEXT
+  CHECK (last_turn_outcome IN ('completed', 'failed', 'interrupted')), last_turn_ended_at INTEGER, owner_seen_at INTEGER, settled_override TEXT
+  CHECK (settled_override IN ('settled', 'active')), settled_at INTEGER, created_by_machine_id TEXT, created_by_machine_session_id TEXT, origin_json TEXT CHECK (origin_json IS NULL OR json_valid(origin_json)), provider_id TEXT
+  CHECK (provider_id IS NULL OR length(provider_id) BETWEEN 1 AND 64), worktree_path TEXT
+  CHECK (worktree_path IS NULL OR length(worktree_path) BETWEEN 1 AND 4096), worktree_branch TEXT
+  CHECK (worktree_branch IS NULL OR length(worktree_branch) BETWEEN 1 AND 200), current_turn_started_at INTEGER, pinned_at INTEGER, owner_user_id TEXT, subagent_cleared_at INTEGER, git_snapshot TEXT,
+  CHECK ((created_by_kind = 'agent') = (created_by_agent_id IS NOT NULL))
+) WITHOUT ROWID;
+
+CREATE TABLE machine_terminal_sessions (
+  terminal_session_id TEXT PRIMARY KEY NOT NULL,
+  machine_id TEXT NOT NULL REFERENCES machines(machine_id),
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  user_id TEXT NOT NULL,
+  -- SHA-256 of the requesting address, so the audit list can tell clients apart without keeping IPs.
+  client_address_digest TEXT NOT NULL,
+  user_agent TEXT CHECK (user_agent IS NULL OR length(user_agent) <= 300),
+  issued_at INTEGER NOT NULL,
+  certificate_expires_at INTEGER NOT NULL,
+  -- When the Machine answered the offer.
+  answered_at INTEGER,
+  closed_at INTEGER,
+  close_reason TEXT CHECK (
+    close_reason IS NULL
+    OR close_reason IN ('closed', 'idle', 'connection-limit', 'ended-on-machine', 'failed', 'refused')
+  ),
+  path TEXT CHECK (path IS NULL OR path IN ('direct', 'relayed')),
+  relayed_bytes_in INTEGER NOT NULL DEFAULT 0 CHECK (relayed_bytes_in >= 0),
+  relayed_bytes_out INTEGER NOT NULL DEFAULT 0 CHECK (relayed_bytes_out >= 0),
+  FOREIGN KEY (workspace_id, user_id) REFERENCES workspace_memberships(workspace_id, user_id)
+) WITHOUT ROWID;
+
+CREATE TABLE machine_tool_calls (
+  call_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL,
+  machine_id TEXT NOT NULL REFERENCES machines(machine_id),
+  session_id TEXT,
+  tool TEXT NOT NULL CHECK (length(tool) BETWEEN 1 AND 64),
+  access TEXT NOT NULL CHECK (access IN ('read', 'write')),
+  outcome TEXT NOT NULL
+    CHECK (outcome IN ('ok', 'refused', 'failed', 'rate-limited', 'disabled')),
+  -- The conversation or resource the call affected, when there is one.
+  target_id TEXT,
+  created_at INTEGER NOT NULL
+, target_machine_id TEXT, origin_json TEXT CHECK (origin_json IS NULL OR json_valid(origin_json))) WITHOUT ROWID;
+
+CREATE TABLE machines (
+  machine_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  created_by_user_id TEXT NOT NULL,
+  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 64),
+  operating_system TEXT NOT NULL CHECK (operating_system IN ('macos', 'linux', 'windows')),
+  public_key TEXT NOT NULL UNIQUE CHECK (length(public_key) = 43),
+  credential_generation INTEGER NOT NULL DEFAULT 1 CHECK (credential_generation >= 1),
+  access_mode TEXT NOT NULL DEFAULT 'read-only'
+    CHECK (access_mode IN ('read-only', 'full-access')),
+  agent_access TEXT NOT NULL DEFAULT 'all' CHECK (agent_access IN ('all', 'selected')),
+  version INTEGER NOT NULL DEFAULT 1 CHECK (version BETWEEN 1 AND 999999999),
+  daemon_version TEXT,
+  coding_agents_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(coding_agents_json)),
+  -- Set by the Machine's Durable Object while a socket is open; a close clears it only when it
+  -- still names the closing connection, so a late close cannot hide a newer connection.
+  active_connection_id TEXT,
+  last_seen_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  removed_at INTEGER,
+  removed_by_user_id TEXT, coding_agent_tools_enabled INTEGER NOT NULL DEFAULT 1
+  CHECK (coding_agent_tools_enabled IN (0, 1)), accepts_other_machines INTEGER NOT NULL DEFAULT 1
+  CHECK (accepts_other_machines IN (0, 1)), providers_json TEXT, providers_reported_at INTEGER, connected_by_user_id TEXT, sharing TEXT NOT NULL DEFAULT 'private'
+  CHECK (sharing IN ('private', 'workspace')), gateway_capacity_json TEXT
+  CHECK (gateway_capacity_json IS NULL OR length(gateway_capacity_json) <= 1048576), browser_agents_enabled INTEGER NOT NULL DEFAULT 0
+  CHECK (browser_agents_enabled IN (0, 1)), browser_json TEXT
+  CHECK (browser_json IS NULL OR length(browser_json) <= 16384), browser_agents_decided INTEGER NOT NULL DEFAULT 0
+  CHECK (browser_agents_decided IN (0, 1)),
+  FOREIGN KEY (workspace_id, created_by_user_id)
+    REFERENCES workspace_memberships(workspace_id, user_id)
+) WITHOUT ROWID;
+
+CREATE TABLE "marketplace_authors" (
+  handle TEXT PRIMARY KEY NOT NULL CHECK (
+    length(handle) BETWEEN 2 AND 40
+    AND handle NOT GLOB '*[^a-z0-9-]*'
+    AND handle NOT GLOB '-*'
+    AND handle NOT GLOB '*-'
+    AND handle NOT GLOB '*--*'
+  ),
+  display_name TEXT NOT NULL CHECK (length(trim(display_name)) BETWEEN 1 AND 80),
+  -- A namespace belongs to one User forever; a User owns one per Username they published under.
+  owner_user_id TEXT NOT NULL REFERENCES "user"(id),
+  status TEXT NOT NULL CHECK (status IN ('active', 'suspended')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE marketplace_invitations (
+  invitation_id TEXT PRIMARY KEY NOT NULL,
+  marketplace_id TEXT NOT NULL REFERENCES plugin_marketplaces(marketplace_id),
+  -- Invitations are addressed by email, lowercased; accepting binds them to that User.
+  invitee_email TEXT NOT NULL CHECK (
+    length(invitee_email) BETWEEN 3 AND 320 AND invitee_email = lower(invitee_email)
+  ),
+  invitee_user_id TEXT REFERENCES "user"(id),
+  status TEXT NOT NULL CHECK (status IN ('pending', 'accepted', 'declined', 'revoked')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL, email_status TEXT NOT NULL DEFAULT 'not-sent'
+  CHECK (email_status IN (
+    'not-sent', 'pending', 'sending', 'retry', 'uncertain', 'sent', 'failed', 'cancelled'
+  )), email_attempts INTEGER NOT NULL DEFAULT 0
+  CHECK (email_attempts >= 0), email_next_attempt_at INTEGER, email_first_attempt_at INTEGER, email_provider_message_id TEXT
+  CHECK (email_provider_message_id IS NULL OR length(email_provider_message_id) <= 160),
+  CHECK (status <> 'accepted' OR invitee_user_id IS NOT NULL)
+) WITHOUT ROWID;
+
+CREATE TABLE marketplace_moderation_actions (
+  action_id TEXT PRIMARY KEY NOT NULL,
+  target_kind TEXT NOT NULL CHECK (target_kind IN ('skill', 'template', 'author', 'report')),
+  target_id TEXT NOT NULL,
+  action TEXT NOT NULL CHECK (
+    action IN ('take-down', 'restore', 'suspend', 'reinstate', 'dismiss')
+  ),
+  reason TEXT NOT NULL CHECK (length(trim(reason)) BETWEEN 1 AND 1000),
+  created_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
 CREATE TABLE marketplace_skill_definitions (
   skill_definition_id TEXT PRIMARY KEY NOT NULL
     CHECK (skill_definition_id = publisher_namespace || '/' || skill_slug),
@@ -789,8 +1624,24 @@ CREATE TABLE marketplace_skill_definitions (
   featured_rank INTEGER CHECK (featured_rank IS NULL OR featured_rank >= 0),
   status TEXT NOT NULL CHECK (status IN ('active', 'disabled')),
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL, trust_class TEXT NOT NULL
+  DEFAULT 'supernala-curated' CHECK (trust_class IN ('supernala-curated', 'community')),
   UNIQUE (marketplace_id, publisher_namespace, skill_slug)
+) WITHOUT ROWID;
+
+CREATE TABLE marketplace_skill_reports (
+  report_id TEXT PRIMARY KEY NOT NULL,
+  skill_definition_id TEXT NOT NULL REFERENCES marketplace_skill_definitions(skill_definition_id),
+  -- The version the reporter was looking at.
+  skill_version_id TEXT NOT NULL REFERENCES marketplace_skill_versions(skill_version_id),
+  reporter_user_id TEXT NOT NULL REFERENCES "user"(id),
+  reason TEXT NOT NULL CHECK (
+    reason IN ('harmful', 'impersonation', 'copyright', 'spam', 'other')
+  ),
+  note TEXT NOT NULL CHECK (length(note) <= 1000),
+  status TEXT NOT NULL CHECK (status IN ('open', 'actioned', 'dismissed')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
 ) WITHOUT ROWID;
 
 CREATE TABLE marketplace_skill_versions (
@@ -811,9 +1662,113 @@ CREATE TABLE marketplace_skill_versions (
   source_json TEXT NOT NULL CHECK (json_valid(source_json)),
   release_digest TEXT NOT NULL CHECK (length(release_digest) = 64),
   status TEXT NOT NULL CHECK (status IN ('published', 'withdrawn')),
-  published_at INTEGER NOT NULL,
+  published_at INTEGER NOT NULL, published_by_user_id TEXT REFERENCES "user"(id), publish_operation_id TEXT
+  CHECK (publish_operation_id IS NULL OR length(publish_operation_id) BETWEEN 1 AND 200), source_workspace_id TEXT, source_workspace_skill_id TEXT, source_workspace_version INTEGER
+  CHECK (source_workspace_version IS NULL OR source_workspace_version > 0),
   UNIQUE (skill_definition_id, version_ordinal),
   UNIQUE (skill_definition_id, semantic_version)
+) WITHOUT ROWID;
+
+CREATE TABLE "marketplace_template_definitions" (
+  template_definition_id TEXT PRIMARY KEY NOT NULL
+    CHECK (template_definition_id = publisher_namespace || '/' || template_slug),
+  marketplace_id TEXT NOT NULL REFERENCES plugin_marketplaces(marketplace_id),
+  publisher_namespace TEXT NOT NULL,
+  publisher_name TEXT NOT NULL CHECK (length(publisher_name) BETWEEN 1 AND 80),
+  template_slug TEXT NOT NULL CHECK (length(template_slug) BETWEEN 1 AND 80),
+  kind TEXT NOT NULL CHECK (kind IN ('design', 'database', 'tracker', 'form', 'site', 'workflow', 'document', 'bot', 'routine')),
+  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+  description TEXT NOT NULL CHECK (length(description) <= 500),
+  -- `disabled` is a Supernala takedown: no new installs or updates; installed copies stay.
+  status TEXT NOT NULL CHECK (status IN ('active', 'disabled')),
+  trust_class TEXT NOT NULL CHECK (trust_class IN ('supernala-curated', 'community')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE marketplace_template_reports (
+  report_id TEXT PRIMARY KEY NOT NULL,
+  template_definition_id TEXT NOT NULL
+    REFERENCES marketplace_template_definitions(template_definition_id),
+  template_version_id TEXT NOT NULL REFERENCES marketplace_template_versions(template_version_id),
+  reporter_user_id TEXT NOT NULL REFERENCES "user"(id),
+  reason TEXT NOT NULL CHECK (
+    reason IN ('harmful', 'impersonation', 'copyright', 'spam', 'other')
+  ),
+  note TEXT NOT NULL CHECK (length(note) <= 1000),
+  status TEXT NOT NULL CHECK (status IN ('open', 'actioned', 'dismissed')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE marketplace_template_versions (
+  template_version_id TEXT PRIMARY KEY NOT NULL
+    CHECK (template_version_id = template_definition_id || '@' || semantic_version),
+  template_definition_id TEXT NOT NULL
+    REFERENCES marketplace_template_definitions(template_definition_id),
+  semantic_version TEXT NOT NULL,
+  version_ordinal INTEGER NOT NULL CHECK (version_ordinal >= 1),
+  name TEXT NOT NULL,
+  description TEXT NOT NULL,
+  -- The TemplateBundle exactly as published: Workspace-independent, local keys only.
+  bundle_json TEXT NOT NULL CHECK (length(bundle_json) <= 4000000),
+  includes_data INTEGER NOT NULL CHECK (includes_data IN (0, 1)),
+  byte_size INTEGER NOT NULL CHECK (byte_size >= 0),
+  status TEXT NOT NULL CHECK (status IN ('published', 'withdrawn')),
+  published_at INTEGER NOT NULL,
+  published_by_user_id TEXT NOT NULL REFERENCES "user"(id),
+  publish_operation_id TEXT NOT NULL CHECK (length(publish_operation_id) BETWEEN 1 AND 200),
+  -- Where it came from, for the Author's own list; never shown to installers.
+  source_workspace_id TEXT NOT NULL,
+  source_template_id TEXT NOT NULL,
+  source_template_version INTEGER NOT NULL CHECK (source_template_version >= 1),
+  UNIQUE (template_definition_id, version_ordinal)
+) WITHOUT ROWID;
+
+CREATE TABLE member_pin_seeds (
+  owner_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  seeded_at INTEGER NOT NULL,
+  PRIMARY KEY (owner_id, user_id)
+) WITHOUT ROWID;
+
+CREATE TABLE member_pinned_agents (
+  owner_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  position INTEGER NOT NULL CHECK (position >= 0),
+  pinned_at INTEGER NOT NULL,
+  PRIMARY KEY (owner_id, user_id, agent_id)
+) WITHOUT ROWID;
+
+CREATE TABLE "memory_edges" (
+  owner_id TEXT NOT NULL REFERENCES "user"("id"),
+  agent_id TEXT NOT NULL,
+  from_node_id TEXT NOT NULL,
+  to_kind TEXT NOT NULL CHECK (to_kind IN ('node', 'work-experience', 'alias', 'account-scope')),
+  to_id TEXT NOT NULL,
+  relation TEXT NOT NULL CHECK (relation IN (
+    'supports', 'contradicts', 'supersedes', 'corrects', 'about', 'participatedIn', 'derivedFrom',
+    'sameAs'
+  )),
+  created_at INTEGER NOT NULL,
+  -- Who made the edge; NULL for edges written before this release (all automatic or explicit
+  -- graph bookkeeping, never an alias).
+  origin TEXT CHECK (origin IS NULL OR origin IN (
+    'owner', 'owner-correction', 'agent', 'bot-setup', 'chat-observer', 'dream', 'plugin', 'import'
+  )),
+  confidence REAL CHECK (confidence IS NULL OR (confidence >= 0 AND confidence <= 1)),
+  evidence_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(evidence_json)),
+  -- Aliases and app scopes are `sameAs` or `contradicts` only.
+  CHECK (to_kind IN ('node', 'work-experience') OR relation IN ('sameAs', 'contradicts')),
+  PRIMARY KEY (owner_id, agent_id, from_node_id, to_kind, to_id, relation)
+) WITHOUT ROWID;
+
+CREATE TABLE memory_graph_revisions (
+  owner_id TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  revision INTEGER NOT NULL CHECK (revision >= 1),
+  PRIMARY KEY (owner_id, agent_id)
 ) WITHOUT ROWID;
 
 CREATE TABLE memory_mutation_proposals (
@@ -832,11 +1787,73 @@ CREATE TABLE memory_mutation_proposals (
   UNIQUE (owner_id, client_operation_id)
 ) WITHOUT ROWID;
 
+CREATE TABLE "memory_nodes" (
+  memory_id TEXT PRIMARY KEY NOT NULL,
+  owner_id TEXT NOT NULL REFERENCES "user"("id"),
+  scope_kind TEXT NOT NULL CHECK (scope_kind = 'agent-private'),
+  scope_id TEXT NOT NULL,
+  content TEXT NOT NULL,
+  source_message_id TEXT,
+  version INTEGER NOT NULL CHECK (version >= 1),
+  status TEXT NOT NULL CHECK (status IN ('active', 'retracted')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  creator_kind TEXT NOT NULL DEFAULT 'owner',
+  creator_agent_id TEXT,
+  creator_profile_version INTEGER,
+  source_conversation_id TEXT,
+  last_operation_id TEXT,
+  provenance_json TEXT NOT NULL DEFAULT '[]',
+  metadata_json TEXT NOT NULL DEFAULT '{"kind":"note"}' CHECK (json_valid(metadata_json)),
+  visibility TEXT NOT NULL DEFAULT 'shared' CHECK (visibility IN ('shared', 'private')),
+  private_user_id TEXT REFERENCES "user"(id),
+  kind TEXT NOT NULL CHECK (kind IN (
+    'person', 'preference', 'project', 'organization', 'commitment', 'routine', 'playbook', 'fact',
+    'legacy-note'
+  )),
+  subject TEXT,
+  valid_from INTEGER NOT NULL,
+  valid_to INTEGER,
+  due_at INTEGER,
+  recurrence TEXT,
+  origin TEXT NOT NULL CHECK (origin IN (
+    'owner', 'owner-correction', 'agent', 'bot-setup', 'chat-observer', 'dream', 'plugin', 'import'
+  )),
+  evidence_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(evidence_json)),
+  -- Set once dreaming has broken a legacy note down (or decided it stays a note).
+  dream_processed_at INTEGER,
+  source_key TEXT,
+  CHECK (visibility = 'shared' OR private_user_id IS NOT NULL)
+) WITHOUT ROWID;
+
+CREATE VIRTUAL TABLE memory_nodes_fts USING fts5(
+  memory_id UNINDEXED,
+  owner_id UNINDEXED,
+  scope_kind UNINDEXED,
+  scope_id UNINDEXED,
+  status UNINDEXED,
+  version UNINDEXED,
+  kind UNINDEXED,
+  content,
+  subject,
+  tokenize = 'unicode61 remove_diacritics 2'
+);
+
 CREATE TABLE memory_operations (
   owner_id TEXT NOT NULL REFERENCES "user"("id"),
   client_operation_id TEXT NOT NULL,
   memory_id TEXT NOT NULL, operation_kind TEXT, result_version INTEGER, intent_json TEXT, result_json TEXT,
   PRIMARY KEY (owner_id, client_operation_id)
+) WITHOUT ROWID;
+
+CREATE TABLE memory_owner_headers (
+  owner_id TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  reader_scope TEXT NOT NULL,
+  graph_revision INTEGER NOT NULL,
+  header TEXT NOT NULL,
+  built_at INTEGER NOT NULL,
+  PRIMARY KEY (owner_id, agent_id, reader_scope)
 ) WITHOUT ROWID;
 
 CREATE TABLE memory_records (
@@ -851,7 +1868,8 @@ CREATE TABLE memory_records (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 , creator_kind TEXT NOT NULL DEFAULT 'owner', creator_agent_id TEXT, creator_profile_version INTEGER, source_conversation_id TEXT, last_operation_id TEXT, provenance_json TEXT NOT NULL DEFAULT '[]', metadata_json TEXT NOT NULL
-  DEFAULT '{"kind":"note"}' CHECK (json_valid(metadata_json))) WITHOUT ROWID;
+  DEFAULT '{"kind":"note"}' CHECK (json_valid(metadata_json)), visibility TEXT NOT NULL DEFAULT 'shared'
+  CHECK (visibility IN ('shared', 'private')), private_user_id TEXT REFERENCES "user"(id)) WITHOUT ROWID;
 
 CREATE VIRTUAL TABLE memory_records_fts USING fts5(
   memory_id UNINDEXED,
@@ -1043,13 +2061,30 @@ CREATE TABLE option_a_releases (
   updated_at INTEGER NOT NULL
 ) WITHOUT ROWID;
 
+CREATE TABLE owner_default_agents (
+  owner_id TEXT PRIMARY KEY NOT NULL,
+  agent_id TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'created')),
+  reserved_at INTEGER NOT NULL,
+  created_at INTEGER
+) WITHOUT ROWID;
+
+CREATE TABLE owner_pinned_agents (
+  owner_id TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  position INTEGER NOT NULL CHECK (position >= 0),
+  pinned_at INTEGER NOT NULL,
+  PRIMARY KEY (owner_id, agent_id)
+) WITHOUT ROWID;
+
 CREATE TABLE owner_preferences (
   owner_id TEXT PRIMARY KEY NOT NULL REFERENCES "user"("id"),
   timezone TEXT NOT NULL DEFAULT 'UTC',
   language TEXT NOT NULL DEFAULT 'en',
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'soft-deleted')),
   deactivated_at INTEGER
-, automatic_time_zone INTEGER NOT NULL DEFAULT 1, calendar_alert_minutes INTEGER DEFAULT 15) WITHOUT ROWID;
+, automatic_time_zone INTEGER NOT NULL DEFAULT 1, calendar_alert_minutes INTEGER DEFAULT 15, reply_language TEXT NOT NULL DEFAULT 'auto'
+  CHECK (reply_language IN ('auto', 'en', 'id'))) WITHOUT ROWID;
 
 CREATE TABLE "owner_welcome_tours" (
   owner_id TEXT PRIMARY KEY NOT NULL REFERENCES "user"("id"),
@@ -1111,7 +2146,7 @@ CREATE TABLE owner_workspace_file_message_intents (
   message_id TEXT,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
-  committed_at INTEGER,
+  committed_at INTEGER, actor_user_id TEXT REFERENCES "user"(id),
   PRIMARY KEY (workspace_id, user_id, client_operation_id),
   FOREIGN KEY (workspace_id, user_id)
     REFERENCES workspace_memberships(workspace_id, user_id),
@@ -1278,7 +2313,12 @@ CREATE TABLE plugin_approvals (
   decision_client_operation_id TEXT,
   resumed_at INTEGER
 , approval_scope TEXT NOT NULL DEFAULT 'call'
-  CHECK (approval_scope IN ('call', 'turn'))) WITHOUT ROWID;
+  CHECK (approval_scope IN ('call', 'turn')), closed_reason TEXT CHECK (
+  closed_reason IS NULL OR closed_reason IN (
+    'work-ended', 'conversation-deleted', 'bot-removed', 'withdrawn', 'unwakeable'
+  )
+), wake_attempts INTEGER NOT NULL DEFAULT 0
+  CHECK (wake_attempts >= 0), deciding_user_id TEXT) WITHOUT ROWID;
 
 CREATE TABLE plugin_artifacts (
   artifact_digest TEXT PRIMARY KEY NOT NULL CHECK (length(artifact_digest) = 64),
@@ -1318,7 +2358,7 @@ CREATE TABLE plugin_auth_setup_attempts (
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
-  completed_at INTEGER,
+  completed_at INTEGER, actor_user_id TEXT REFERENCES "user"(id),
   UNIQUE (user_id, client_operation_id),
   CHECK (
     (state IN ('connected', 'denied', 'expired', 'cancelled', 'failed')
@@ -1345,6 +2385,69 @@ CREATE TABLE plugin_auth_strategy_definitions (
   updated_at INTEGER NOT NULL
 ) WITHOUT ROWID;
 
+CREATE TABLE plugin_behavior_declarations (
+  plugin_definition_id TEXT NOT NULL REFERENCES plugin_definitions(plugin_definition_id),
+  revision INTEGER NOT NULL CHECK (revision >= 1),
+  declaration_json TEXT NOT NULL CHECK (length(declaration_json) BETWEEN 2 AND 65536),
+  content_sha256 TEXT NOT NULL CHECK (length(content_sha256) = 64),
+  published_at INTEGER NOT NULL,
+  PRIMARY KEY (plugin_definition_id, revision)
+) WITHOUT ROWID;
+
+CREATE TABLE plugin_behavior_source_items (
+  item_id TEXT PRIMARY KEY,
+  registration_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  connection_id TEXT NOT NULL,
+  event_key TEXT NOT NULL,
+  -- The event's identifiers only (for example a Gmail message id and thread id).
+  event_json TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'fetched', 'failed', 'skipped')),
+  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  next_attempt_at INTEGER NOT NULL,
+  received_at INTEGER NOT NULL,
+  settled_at INTEGER,
+  problem TEXT,
+  UNIQUE (registration_id, event_key)
+);
+
+CREATE TABLE plugin_behavior_source_reconciliations (
+  connection_id TEXT PRIMARY KEY,
+  plugin_version_id TEXT NOT NULL,
+  declaration_revision INTEGER NOT NULL,
+  watching INTEGER NOT NULL CHECK (watching IN (0, 1)),
+  reconciled_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE plugin_behavior_source_registrations (
+  registration_id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  connection_id TEXT NOT NULL,
+  plugin_definition_id TEXT NOT NULL,
+  plugin_version_id TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('provider-watch', 'webhook', 'poll')),
+  adapter TEXT,
+  declaration_revision INTEGER NOT NULL CHECK (declaration_revision >= 1),
+  status TEXT NOT NULL CHECK (status IN ('active', 'removed')),
+  -- The host switched provider monitoring on for this source (so it may switch it off again).
+  enabled_monitoring INTEGER NOT NULL DEFAULT 0 CHECK (enabled_monitoring IN (0, 1)),
+  -- The provider accounts this source listens for (GitHub App installation ids, comma-separated).
+  external_account TEXT,
+  cursor_json TEXT,
+  interval_minutes INTEGER,
+  next_poll_at INTEGER,
+  last_polled_at INTEGER,
+  last_item_at INTEGER,
+  items_received INTEGER NOT NULL DEFAULT 0 CHECK (items_received >= 0),
+  last_problem TEXT,
+  registered_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  removed_at INTEGER,
+  removed_reason TEXT,
+  UNIQUE (connection_id, source_id)
+);
+
 CREATE TABLE plugin_bulk_grant_operations (
   workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
   client_operation_id TEXT NOT NULL,
@@ -1354,6 +2457,31 @@ CREATE TABLE plugin_bulk_grant_operations (
   expected_revisions_json TEXT NOT NULL,
   created_at INTEGER NOT NULL,
   PRIMARY KEY (workspace_id, client_operation_id)
+) WITHOUT ROWID;
+
+CREATE TABLE plugin_call_failures (
+  tool_call_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL,
+  connection_id TEXT NOT NULL,
+  plugin_version_id TEXT NOT NULL,
+  tool_id TEXT NOT NULL,
+  agent_id TEXT,
+  kind TEXT NOT NULL CHECK (kind IN (
+    'auth_expired', 'auth_revoked', 'rate_limited', 'transient', 'watch_expired',
+    'not_found', 'permission_denied', 'schema_changed', 'quota_exceeded'
+  )),
+  fix TEXT NOT NULL CHECK (fix IN ('auto', 'owner', 'publisher', 'none')),
+  action TEXT NOT NULL CHECK (action IN (
+    'retry', 'backoff', 'rewatch', 'refresh_token', 'reconnect', 'report', 'none'
+  )),
+  source TEXT NOT NULL CHECK (source IN ('declared', 'host')),
+  behavior_revision INTEGER,
+  http_status INTEGER,
+  provider_code TEXT CHECK (provider_code IS NULL OR length(provider_code) <= 100),
+  write_call INTEGER NOT NULL CHECK (write_call IN (0, 1)),
+  status TEXT NOT NULL CHECK (status IN ('open', 'fixed', 'owner-notified', 'reported', 'fact')),
+  recorded_at INTEGER NOT NULL,
+  fixed_at INTEGER
 ) WITHOUT ROWID;
 
 CREATE TABLE plugin_catalog_snapshots (
@@ -1464,6 +2592,18 @@ CREATE TABLE plugin_connection_monitoring_versions (
   PRIMARY KEY (connection_id, consent_version)
 ) WITHOUT ROWID;
 
+CREATE TABLE plugin_connection_starting_access (
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  user_id TEXT NOT NULL REFERENCES "user"(id),
+  client_operation_id TEXT NOT NULL,
+  activation_id TEXT NOT NULL REFERENCES workspace_plugin_activations(activation_id),
+  kind TEXT NOT NULL CHECK (kind IN ('allow', 'require-approval', 'block', 'copy')),
+  copy_from_connection_id TEXT REFERENCES plugin_connections(connection_id),
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (workspace_id, user_id, client_operation_id),
+  CHECK ((kind = 'copy') = (copy_from_connection_id IS NOT NULL))
+) WITHOUT ROWID;
+
 CREATE TABLE plugin_connections (
   connection_id TEXT PRIMARY KEY NOT NULL,
   activation_id TEXT NOT NULL REFERENCES workspace_plugin_activations(activation_id),
@@ -1490,7 +2630,9 @@ CREATE TABLE plugin_connections (
   selected_resource_id IS NULL OR length(selected_resource_id) BETWEEN 1 AND 300
 ), selected_resource_label TEXT CHECK (
   selected_resource_label IS NULL OR length(selected_resource_label) BETWEEN 1 AND 160
-),
+), removed_at INTEGER, owner_user_id TEXT REFERENCES "user"(id), visibility TEXT NOT NULL DEFAULT 'workspace'
+  CHECK (visibility IN ('personal', 'workspace')), shared_at INTEGER, owner_label TEXT
+  CHECK (owner_label IS NULL OR length(owner_label) BETWEEN 1 AND 120), owner_label_updated_at INTEGER,
   UNIQUE (activation_id, client_operation_id)
 ) WITHOUT ROWID;
 
@@ -1555,6 +2697,53 @@ CREATE TABLE plugin_event_outbox (
   created_at INTEGER NOT NULL,
   delivered_at INTEGER
 );
+
+CREATE TABLE plugin_follow_up_checks (
+  monitor_id TEXT NOT NULL REFERENCES plugin_follow_up_monitors(monitor_id),
+  check_index INTEGER NOT NULL CHECK (check_index >= 0),
+  status TEXT NOT NULL CHECK (status IN ('running', 'quiet', 'woke', 'failed', 'ended')),
+  failure_kind TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  answers_json TEXT,
+  started_at INTEGER NOT NULL,
+  finished_at INTEGER, result_digest TEXT,
+  PRIMARY KEY (monitor_id, check_index)
+) WITHOUT ROWID;
+
+CREATE TABLE plugin_follow_up_monitors (
+  monitor_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  connection_id TEXT NOT NULL,
+  plugin_definition_id TEXT NOT NULL,
+  plugin_version_id TEXT NOT NULL,
+  plugin_name TEXT NOT NULL,
+  behavior_revision INTEGER NOT NULL CHECK (behavior_revision >= 1),
+  follow_up_id TEXT NOT NULL,
+  write_invocation_id TEXT NOT NULL,
+  write_tool_call_id TEXT NOT NULL,
+  write_tool_id TEXT NOT NULL,
+  watch_tool_id TEXT NOT NULL,
+  watch_arguments_json TEXT NOT NULL,
+  judge_json TEXT NOT NULL,
+  wake_when TEXT NOT NULL,
+  instruction TEXT NOT NULL,
+  remember_json TEXT NOT NULL,
+  check_offsets_json TEXT NOT NULL,
+  next_check_index INTEGER NOT NULL CHECK (next_check_index >= 0),
+  next_check_at INTEGER,
+  written_at INTEGER NOT NULL,
+  stop_at INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('active', 'paused', 'archived', 'ended')),
+  end_reason TEXT CHECK (end_reason IS NULL OR end_reason IN (
+    'completed', 'stopped-after', 'not-found', 'schema-changed', 'owner-stopped', 'setting-off'
+  )),
+  notice TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL, failure_json TEXT,
+  UNIQUE (write_tool_call_id, follow_up_id)
+) WITHOUT ROWID;
 
 CREATE TABLE plugin_gmail_mailboxes (
   connection_id TEXT PRIMARY KEY NOT NULL REFERENCES plugin_connections(connection_id),
@@ -1640,14 +2829,103 @@ CREATE TABLE plugin_invocations (
   UNIQUE (agent_id, conversation_id, turn_id, native_tool_call_id)
 ) WITHOUT ROWID;
 
-CREATE TABLE plugin_marketplaces (
+CREATE TABLE plugin_machine_approvals (
+  approval_id TEXT PRIMARY KEY NOT NULL,
+  tool_call_id TEXT NOT NULL UNIQUE REFERENCES plugin_machine_tool_calls(tool_call_id),
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  machine_id TEXT NOT NULL REFERENCES machines(machine_id),
+  session_id TEXT NOT NULL,
+  connection_id TEXT NOT NULL REFERENCES plugin_connections(connection_id),
+  tool_id TEXT NOT NULL,
+  app_name TEXT NOT NULL,
+  account_label TEXT NOT NULL,
+  tool_title TEXT NOT NULL,
+  classification TEXT NOT NULL,
+  arguments_json TEXT NOT NULL CHECK (json_valid(arguments_json) AND length(arguments_json) <= 65536),
+  arguments_digest TEXT NOT NULL CHECK (length(arguments_digest) = 64),
+  status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'denied')),
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  decided_at INTEGER,
+  deciding_user_id TEXT REFERENCES "user"(id),
+  decision_client_operation_id TEXT,
+  -- Until when a coding agent's apps_call is waiting on this approval; a decision after it is
+  -- delivered to the Session as a note, since nobody is waiting for it any more.
+  waiting_until INTEGER
+, turn_id TEXT, withdrawn_at INTEGER, withdrawn_reason TEXT
+  CHECK (withdrawn_reason IS NULL OR withdrawn_reason = 'turn-ended')) WITHOUT ROWID;
+
+CREATE TABLE plugin_machine_connection_access (
+  machine_id TEXT NOT NULL REFERENCES machines(machine_id),
+  connection_id TEXT NOT NULL REFERENCES plugin_connections(connection_id),
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  revision INTEGER NOT NULL CHECK (revision >= 1),
+  -- The change that wrote this revision, so a retried change is recognised.
+  client_operation_id TEXT NOT NULL,
+  updated_by_user_id TEXT NOT NULL REFERENCES "user"(id),
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (machine_id, connection_id)
+) WITHOUT ROWID;
+
+CREATE TABLE plugin_machine_remote_invocation_facts (
+  tool_call_id TEXT PRIMARY KEY NOT NULL REFERENCES plugin_machine_tool_calls(tool_call_id),
+  latency_millis INTEGER NOT NULL CHECK (latency_millis >= 0),
+  outcome TEXT NOT NULL CHECK (outcome IN ('completed', 'failed', 'cancelled')),
+  observed_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE plugin_machine_tool_audit (
+  audit_id TEXT PRIMARY KEY NOT NULL,
+  tool_call_id TEXT NOT NULL REFERENCES plugin_machine_tool_calls(tool_call_id),
+  event_kind TEXT NOT NULL,
+  safe_details_json TEXT NOT NULL CHECK (json_valid(safe_details_json)),
+  recorded_at INTEGER NOT NULL
+);
+
+CREATE TABLE plugin_machine_tool_calls (
+  tool_call_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  machine_id TEXT NOT NULL REFERENCES machines(machine_id),
+  session_id TEXT,
+  connection_id TEXT NOT NULL REFERENCES plugin_connections(connection_id),
+  connection_revision INTEGER NOT NULL CHECK (connection_revision >= 1),
+  plugin_version_id TEXT NOT NULL REFERENCES plugin_versions(plugin_version_id),
+  catalog_snapshot_id TEXT NOT NULL,
+  tool_id TEXT NOT NULL,
+  arguments_digest TEXT NOT NULL CHECK (length(arguments_digest) = 64),
+  state TEXT NOT NULL CHECK (state IN ('prepared', 'dispatching', 'completed', 'uncertain', 'failed')),
+  outcome_json TEXT CHECK (outcome_json IS NULL OR json_valid(outcome_json)),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  FOREIGN KEY (catalog_snapshot_id, tool_id) REFERENCES plugin_catalog_tools (catalog_snapshot_id, tool_id)
+);
+
+CREATE TABLE plugin_machine_tool_policies (
+  machine_id TEXT NOT NULL,
+  connection_id TEXT NOT NULL,
+  tool_id TEXT NOT NULL CHECK (length(tool_id) BETWEEN 1 AND 200),
+  policy TEXT NOT NULL CHECK (policy IN ('allow', 'require-approval', 'block')),
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (machine_id, connection_id, tool_id),
+  FOREIGN KEY (machine_id, connection_id)
+    REFERENCES plugin_machine_connection_access (machine_id, connection_id)
+) WITHOUT ROWID;
+
+CREATE TABLE "plugin_marketplaces" (
   marketplace_id TEXT PRIMARY KEY NOT NULL,
   name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
-  visibility TEXT NOT NULL CHECK (visibility = 'public'),
-  trust_class TEXT NOT NULL CHECK (trust_class = 'supernala-curated'),
+  visibility TEXT NOT NULL CHECK (visibility IN ('public', 'private')),
+  trust_class TEXT NOT NULL CHECK (trust_class IN ('supernala-curated', 'community')),
   status TEXT NOT NULL CHECK (status IN ('active', 'disabled')),
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  -- Private Marketplaces belong to one User; the public Marketplace belongs to nobody.
+  owner_user_id TEXT REFERENCES "user"(id),
+  description TEXT NOT NULL DEFAULT '' CHECK (length(description) <= 600),
+  CHECK (
+    (visibility = 'public' AND owner_user_id IS NULL)
+    OR (visibility = 'private' AND owner_user_id IS NOT NULL AND trust_class = 'community')
+  )
 ) WITHOUT ROWID;
 
 CREATE TABLE plugin_normalized_events (
@@ -1717,7 +2995,7 @@ CREATE TABLE plugin_oauth_attempts (
   status TEXT NOT NULL CHECK (status IN ('pending', 'consumed', 'expired')),
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL,
-  consumed_at INTEGER,
+  consumed_at INTEGER, actor_user_id TEXT REFERENCES "user"(id),
   UNIQUE (user_id, client_operation_id)
 ) WITHOUT ROWID;
 
@@ -2012,6 +3290,25 @@ CREATE TABLE "plugin_oauth_runtime_attempts" (
     OR phase NOT IN ('credential-adopted', 'ready'))
 ) WITHOUT ROWID;
 
+CREATE TABLE plugin_owner_fix_wakes (
+  connection_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  lease_until INTEGER NOT NULL,
+  woke_at INTEGER NOT NULL,
+  PRIMARY KEY (connection_id, kind)
+) WITHOUT ROWID;
+
+CREATE TABLE plugin_proactive_settings (
+  workspace_id TEXT NOT NULL,
+  plugin_definition_id TEXT NOT NULL,
+  follow_ups TEXT NOT NULL CHECK (follow_ups IN ('on', 'off', 'failures-only')),
+  updated_by_user_id TEXT NOT NULL,
+  updated_at INTEGER NOT NULL, watch_sources INTEGER NOT NULL DEFAULT 1
+  CHECK (watch_sources IN (0, 1)),
+  PRIMARY KEY (workspace_id, plugin_definition_id)
+) WITHOUT ROWID;
+
 CREATE TABLE "plugin_publication_intents" (
   publication_intent_id TEXT PRIMARY KEY NOT NULL,
   plugin_version_id TEXT NOT NULL UNIQUE REFERENCES plugin_versions(plugin_version_id),
@@ -2195,6 +3492,15 @@ CREATE TABLE plugin_service_tool_calls (
   FOREIGN KEY(catalog_snapshot_id,tool_id) REFERENCES plugin_catalog_tools(catalog_snapshot_id,tool_id)
 );
 
+CREATE TABLE plugin_setup_guides (
+  plugin_definition_id TEXT NOT NULL REFERENCES plugin_definitions(plugin_definition_id),
+  revision INTEGER NOT NULL CHECK (revision >= 1),
+  markdown TEXT NOT NULL CHECK (length(markdown) BETWEEN 1 AND 16000),
+  content_sha256 TEXT NOT NULL CHECK (length(content_sha256) = 64),
+  published_at INTEGER NOT NULL,
+  PRIMARY KEY (plugin_definition_id, revision)
+) WITHOUT ROWID;
+
 CREATE TABLE plugin_terminal_turns (
   agent_id TEXT NOT NULL,
   conversation_id TEXT NOT NULL,
@@ -2235,7 +3541,7 @@ CREATE TABLE plugin_tool_calls (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL, runtime_tool_definition_json TEXT
   CHECK (runtime_tool_definition_json IS NULL OR
-    (json_valid(runtime_tool_definition_json) AND length(runtime_tool_definition_json) <= 65536)),
+    (json_valid(runtime_tool_definition_json) AND length(runtime_tool_definition_json) <= 65536)), dispatch_heartbeat_at INTEGER,
   UNIQUE (invocation_id, ordinal)
 ) WITHOUT ROWID;
 
@@ -2287,7 +3593,7 @@ CREATE TABLE plugin_usage_events (
   observed_at INTEGER NOT NULL,
   termination_reason TEXT,
   measurement_quality TEXT NOT NULL CHECK (measurement_quality IN ('confirmed', 'reconciled', 'upper-bound', 'uncertain'))
-, service_tool_call_id TEXT REFERENCES plugin_service_tool_calls(tool_call_id)) WITHOUT ROWID;
+, service_tool_call_id TEXT REFERENCES plugin_service_tool_calls(tool_call_id), machine_tool_call_id TEXT REFERENCES plugin_machine_tool_calls(tool_call_id)) WITHOUT ROWID;
 
 CREATE TABLE plugin_usage_intervals (
   attempt_id TEXT NOT NULL,
@@ -2301,8 +3607,28 @@ CREATE TABLE plugin_usage_intervals (
   ended_at INTEGER,
   sandbox_duration_millis INTEGER CHECK (sandbox_duration_millis >= 0),
   measurement_quality TEXT NOT NULL CHECK (measurement_quality IN ('confirmed', 'reconciled', 'upper-bound', 'uncertain')),
-  outcome TEXT NOT NULL CHECK (outcome IN ('active', 'completed', 'failed', 'cancelled', 'uncertain')), service_tool_call_id TEXT REFERENCES plugin_service_tool_calls(tool_call_id),
+  outcome TEXT NOT NULL CHECK (outcome IN ('active', 'completed', 'failed', 'cancelled', 'uncertain')), service_tool_call_id TEXT REFERENCES plugin_service_tool_calls(tool_call_id), machine_tool_call_id TEXT REFERENCES plugin_machine_tool_calls(tool_call_id),
   PRIMARY KEY (attempt_id, sandbox_kind, sandbox_generation)
+) WITHOUT ROWID;
+
+CREATE TABLE plugin_usage_invalidation_publications (
+  workspace_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  published_at INTEGER NOT NULL,
+  PRIMARY KEY (workspace_id, user_id)
+) WITHOUT ROWID;
+
+CREATE TABLE plugin_usage_rollups (
+  workspace_id TEXT PRIMARY KEY NOT NULL,
+  sandbox_duration_millis INTEGER NOT NULL DEFAULT 0,
+  executor_duration_millis INTEGER NOT NULL DEFAULT 0,
+  plugin_host_duration_millis INTEGER NOT NULL DEFAULT 0,
+  attempt_count INTEGER NOT NULL DEFAULT 0,
+  completed_count INTEGER NOT NULL DEFAULT 0,
+  failed_count INTEGER NOT NULL DEFAULT 0,
+  cancelled_count INTEGER NOT NULL DEFAULT 0,
+  uncertain_interval_count INTEGER NOT NULL DEFAULT 0,
+  remote_invocation_count INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
 
 CREATE TABLE plugin_user_event_outbox (
@@ -2427,7 +3753,7 @@ CREATE TABLE "portal_item_manager_discovery" (
   user_id TEXT NOT NULL,
   home_workspace_id TEXT NOT NULL,
   item_id TEXT NOT NULL,
-  kind TEXT NOT NULL CHECK(kind IN ('database', 'tracker', 'site', 'artifact-revision', 'form', 'design')),
+  kind TEXT NOT NULL CHECK(kind IN ('database', 'tracker', 'site', 'artifact-revision', 'form', 'design', 'document')),
   canonical_target TEXT NOT NULL,
   epoch INTEGER NOT NULL,
   active INTEGER NOT NULL,
@@ -2458,7 +3784,7 @@ CREATE TABLE portal_request_windows (
 ) WITHOUT ROWID;
 
 CREATE TABLE "portal_resource_bindings" (
-  kind TEXT NOT NULL CHECK(kind IN ('database', 'tracker', 'site', 'artifact-revision', 'form', 'design')),
+  kind TEXT NOT NULL CHECK(kind IN ('database', 'tracker', 'site', 'artifact-revision', 'form', 'design', 'document')),
   canonical_target TEXT NOT NULL,
   home_workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
   portal_id TEXT NOT NULL REFERENCES portal_collaboration_routes(portal_id),
@@ -2468,7 +3794,7 @@ CREATE TABLE "portal_resource_bindings" (
   status TEXT NOT NULL CHECK(status IN ('promoting', 'shared', 'archived')),
   PRIMARY KEY(kind, canonical_target),
   UNIQUE(portal_id, resource_id),
-  CHECK(kind NOT IN ('form', 'design') OR database_resource_id IS NULL)
+  CHECK(kind NOT IN ('form', 'design', 'document') OR database_resource_id IS NULL)
 ) WITHOUT ROWID;
 
 CREATE TABLE portals (
@@ -2483,6 +3809,51 @@ CREATE TABLE portals (
   updated_at INTEGER NOT NULL,
   UNIQUE (portal_id, revision_id, workspace_id),
   FOREIGN KEY (revision_id, workspace_id) REFERENCES artifact_revisions(revision_id, workspace_id)
+) WITHOUT ROWID;
+
+CREATE TABLE "proactive_action_receipts" (
+  receipt_id TEXT PRIMARY KEY NOT NULL,
+  owner_id TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  turn_id TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (
+    kind IN ('memory-created', 'commitment-saved', 'reminder-created', 'reminder-moved',
+      'event-created', 'watch-created')
+  ),
+  record_id TEXT NOT NULL,
+  undo_json TEXT NOT NULL,
+  receipt_json TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'cancelled')),
+  created_at INTEGER NOT NULL,
+  cancelled_at INTEGER,
+  cancelled_by_user_id TEXT
+) WITHOUT ROWID;
+
+CREATE TABLE proactive_budget_suspensions (
+  workspace_id TEXT PRIMARY KEY NOT NULL,
+  suspended_at INTEGER NOT NULL,
+  last_checked_at INTEGER,
+  lifted_at INTEGER
+) WITHOUT ROWID;
+
+CREATE TABLE proactive_pauses (
+  pause_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL,
+  scope_kind TEXT NOT NULL CHECK (scope_kind IN ('everything', 'agent', 'connection', 'watch')),
+  -- Empty for `everything`; the Bot, connection or Watch id otherwise.
+  scope_id TEXT NOT NULL CHECK (length(scope_id) <= 200),
+  coverage TEXT NOT NULL DEFAULT 'workspace' CHECK (coverage IN ('workspace', 'member')),
+  paused_by_user_id TEXT NOT NULL,
+  -- How the pause was asked for: an Agent tool or Settings.
+  origin TEXT NOT NULL CHECK (origin IN ('agent', 'settings')),
+  origin_agent_id TEXT,
+  created_at INTEGER NOT NULL,
+  -- NULL for `forever` (until resumed).
+  until_at INTEGER,
+  resumed_at INTEGER,
+  resumed_by_user_id TEXT, weekends_time_zone TEXT,
+  CHECK ((scope_kind = 'everything') = (scope_id = ''))
 ) WITHOUT ROWID;
 
 CREATE TABLE prompt_image_resolution_failures (
@@ -2575,9 +3946,9 @@ CREATE TABLE "rateLimit" (
   "lastRequest" INTEGER NOT NULL
 );
 
-CREATE TABLE remote_mcp_endpoint_registrations (
+CREATE TABLE "remote_mcp_endpoint_registrations" (
   endpoint_registration_id TEXT PRIMARY KEY NOT NULL,
-  endpoint_url TEXT NOT NULL UNIQUE CHECK (endpoint_url LIKE 'https://%'),
+  endpoint_url TEXT NOT NULL CHECK (endpoint_url LIKE 'https://%'),
   expected_origin TEXT NOT NULL CHECK (expected_origin LIKE 'https://%'),
   transport TEXT NOT NULL CHECK (transport = 'streamable-http'),
   provider_registration_id TEXT NOT NULL REFERENCES provider_registrations(provider_registration_id),
@@ -2586,13 +3957,62 @@ CREATE TABLE remote_mcp_endpoint_registrations (
   status TEXT NOT NULL CHECK (status IN ('active', 'revoked')),
   revision INTEGER NOT NULL CHECK (revision >= 1),
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  UNIQUE (endpoint_url, provider_registration_id)
 ) WITHOUT ROWID;
 
-CREATE TABLE resource_operation_receipts (
+CREATE TABLE resource_access (
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  kind TEXT NOT NULL CHECK (
+    kind IN ('file', 'design', 'document', 'site', 'form', 'database', 'dashboard')
+  ),
+  resource_id TEXT NOT NULL,
+  level TEXT NOT NULL CHECK (level IN ('workspace', 'shared', 'private')),
+  -- The human it belongs to; null for resources a Service, Workflow or Group made.
+  owner_user_id TEXT REFERENCES "user"(id),
+  version INTEGER NOT NULL CHECK (version >= 1),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  CHECK (level <> 'private' OR owner_user_id IS NOT NULL),
+  PRIMARY KEY (workspace_id, kind, resource_id)
+) WITHOUT ROWID;
+
+CREATE TABLE resource_access_grants (
+  workspace_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  resource_id TEXT NOT NULL,
+  -- A member ('user', a user id) or a Group ('conversation', meaning its current humans).
+  grantee_kind TEXT NOT NULL CHECK (grantee_kind IN ('user', 'conversation')),
+  grantee_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (workspace_id, kind, resource_id, grantee_kind, grantee_id),
+  FOREIGN KEY (workspace_id, kind, resource_id)
+    REFERENCES resource_access(workspace_id, kind, resource_id) ON DELETE CASCADE
+) WITHOUT ROWID;
+
+CREATE TABLE resource_ancestors (
+  workspace_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  id TEXT NOT NULL,
+  ancestor_kind TEXT NOT NULL,
+  ancestor_id TEXT NOT NULL,
+  PRIMARY KEY (workspace_id, kind, id, ancestor_kind, ancestor_id)
+) WITHOUT ROWID;
+
+CREATE TABLE resource_edges (
+  workspace_id TEXT NOT NULL,
+  parent_kind TEXT NOT NULL,
+  parent_id TEXT NOT NULL,
+  via TEXT NOT NULL DEFAULT '',
+  child_kind TEXT NOT NULL,
+  child_id TEXT NOT NULL,
+  PRIMARY KEY (workspace_id, child_kind, child_id, parent_kind, parent_id, via)
+) WITHOUT ROWID;
+
+CREATE TABLE "resource_operation_receipts" (
   workspace_id TEXT NOT NULL,
   operation_id TEXT NOT NULL,
-  kind TEXT NOT NULL CHECK(kind IN ('design')),
+  kind TEXT NOT NULL CHECK(kind IN ('design', 'document')),
   resource_id TEXT NOT NULL,
   portal_authority_fingerprint TEXT NOT NULL,
   result_json TEXT NOT NULL,
@@ -2636,6 +4056,33 @@ CREATE TABLE retrieval_embedding_jobs (
   PRIMARY KEY (entity_kind, entity_id, version, operation)
 ) WITHOUT ROWID;
 
+CREATE TABLE router_ledger_operations (
+  operation_id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  external_customer_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  -- Rated charge in microrupiah of the Usage Allowance, as a canonical decimal string.
+  amount TEXT NOT NULL,
+  mode TEXT NOT NULL CHECK (mode IN ('shadow', 'enforce')),
+  status TEXT NOT NULL CHECK (status IN ('recorded', 'pushed', 'absorbed')),
+  charged TEXT,
+  shortfall TEXT,
+  recorded_at INTEGER NOT NULL,
+  settled_at INTEGER
+, activity_kind TEXT, activity_id TEXT, agent_id TEXT, conversation_id TEXT, service_id TEXT, run_id TEXT, used_by TEXT);
+
+CREATE TABLE secret_input_submissions (
+  question_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  conversation_id TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  submitted_by_user_id TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('storing', 'stored', 'abandoned')),
+  attempts INTEGER NOT NULL DEFAULT 1 CHECK (attempts >= 1),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
 CREATE TABLE "session" (
   "id" TEXT PRIMARY KEY NOT NULL,
   "expiresAt" INTEGER NOT NULL,
@@ -2645,6 +4092,13 @@ CREATE TABLE "session" (
   "ipAddress" TEXT,
   "userAgent" TEXT,
   "userId" TEXT NOT NULL REFERENCES "user"("id") ON DELETE CASCADE
+);
+
+CREATE TABLE site_admin_deletions (
+  site_id TEXT PRIMARY KEY REFERENCES workspace_sites(site_id),
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  deleted_at INTEGER NOT NULL,
+  deleted_by TEXT NOT NULL
 );
 
 CREATE TABLE site_authoring_sessions (
@@ -2685,6 +4139,23 @@ CREATE TABLE site_capture_canonical_claims (
   PRIMARY KEY(home_workspace_id, operation_id)
 );
 
+CREATE TABLE site_data_refreshes (
+  site_id TEXT PRIMARY KEY NOT NULL REFERENCES workspace_sites(site_id),
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  first_change_at INTEGER NOT NULL,
+  last_change_at INTEGER NOT NULL,
+  due_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  failure TEXT
+);
+
+CREATE TABLE site_data_sources (
+  site_id TEXT NOT NULL REFERENCES workspace_sites(site_id),
+  source_kind TEXT NOT NULL CHECK (source_kind IN ('database', 'document')),
+  source_id TEXT NOT NULL,
+  PRIMARY KEY (site_id, source_kind, source_id)
+) WITHOUT ROWID;
+
 CREATE TABLE site_delivery_tickets (
   ticket_digest TEXT PRIMARY KEY NOT NULL,
   workspace_id TEXT NOT NULL,
@@ -2712,6 +4183,18 @@ CREATE TABLE site_designs (
   template_id TEXT,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
+, open_edit_session TEXT);
+
+CREATE TABLE site_exposures (
+  exposure_id TEXT PRIMARY KEY,
+  site_id TEXT NOT NULL REFERENCES workspace_sites(site_id),
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK(kind IN ('database', 'form')),
+  resource_id TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  revoked_at INTEGER
 );
 
 CREATE TABLE site_hosting (
@@ -2722,6 +4205,24 @@ CREATE TABLE site_hosting (
   live_revision_id TEXT REFERENCES site_revisions(revision_id),
   version INTEGER NOT NULL CHECK(version >= 1),
   updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE site_hostname_releases (
+  release_id TEXT PRIMARY KEY,
+  hostname TEXT NOT NULL,
+  site_id TEXT NOT NULL REFERENCES workspace_sites(site_id),
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  claimed_at INTEGER NOT NULL,
+  released_at INTEGER NOT NULL,
+  released_by TEXT NOT NULL,
+  reason TEXT NOT NULL CHECK(reason IN ('site-deleted', 'workspace-inactive', 'earlier-name'))
+);
+
+CREATE TABLE site_hostnames (
+  hostname TEXT PRIMARY KEY,
+  site_id TEXT NOT NULL REFERENCES workspace_sites(site_id),
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  claimed_at INTEGER NOT NULL
 );
 
 CREATE TABLE site_operation_receipts (
@@ -2753,7 +4254,7 @@ CREATE TABLE site_storage_objects (
   content_sha256 TEXT NOT NULL CHECK (length(content_sha256) = 64),
   status TEXT NOT NULL CHECK (status IN ('reserved', 'retained')),
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL, abandoned_at INTEGER CHECK(abandoned_at IS NULL OR abandoned_at >= 0),
+  updated_at INTEGER NOT NULL, abandoned_at INTEGER CHECK(abandoned_at IS NULL OR abandoned_at >= 0), released_at INTEGER,
   PRIMARY KEY (bucket_kind, object_key)
 );
 
@@ -2765,10 +4266,14 @@ CREATE TABLE site_view_tokens (
   expires_at INTEGER NOT NULL
 );
 
-CREATE TABLE social_accounts (
+CREATE TABLE "social_accounts" (
   account_id TEXT PRIMARY KEY,
-  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
-  platform TEXT NOT NULL CHECK (platform IN ('facebook-page', 'instagram', 'threads')),
+  workspace_id TEXT NOT NULL REFERENCES social_workspaces(social_workspace_id),
+  platform TEXT NOT NULL
+    CHECK (
+      platform IN ('facebook-page', 'instagram', 'threads', 'tiktok', 'discord-channel', 'linkedin-page',
+        'x')
+    ),
   provider_account_id TEXT NOT NULL,
   metadata_json TEXT NOT NULL CHECK (json_valid(metadata_json)),
   credential_json TEXT NOT NULL CHECK (json_valid(credential_json)),
@@ -2777,9 +4282,67 @@ CREATE TABLE social_accounts (
   UNIQUE (workspace_id, platform, provider_account_id)
 );
 
-CREATE TABLE social_media (
+CREATE TABLE "social_activity" (
+  action_id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES social_workspaces(social_workspace_id),
+  account_id TEXT NOT NULL REFERENCES social_accounts(account_id),
+  comment_id TEXT REFERENCES social_comments(comment_id),
+  actor_json TEXT NOT NULL CHECK (json_valid(actor_json)),
+  action_json TEXT NOT NULL CHECK (json_valid(action_json)),
+  outcome_json TEXT NOT NULL CHECK (json_valid(outcome_json)),
+  requested_at INTEGER NOT NULL,
+  settled_at INTEGER
+);
+
+CREATE TABLE "social_analytics_cache" (
+  account_id TEXT NOT NULL REFERENCES social_accounts(account_id),
+  days INTEGER NOT NULL CHECK (days IN (7, 30)),
+  workspace_id TEXT NOT NULL REFERENCES social_workspaces(social_workspace_id),
+  generation INTEGER NOT NULL,
+  analytics_json TEXT NOT NULL CHECK (json_valid(analytics_json)),
+  fetched_at INTEGER NOT NULL,
+  PRIMARY KEY (account_id, days)
+);
+
+CREATE TABLE "social_comment_syncs" (
+  account_id TEXT PRIMARY KEY REFERENCES social_accounts(account_id),
+  workspace_id TEXT NOT NULL REFERENCES social_workspaces(social_workspace_id),
+  synced_at INTEGER NOT NULL,
+  outcome TEXT NOT NULL,
+  comments INTEGER NOT NULL
+);
+
+CREATE TABLE "social_comments" (
+  comment_id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES social_workspaces(social_workspace_id),
+  account_id TEXT NOT NULL REFERENCES social_accounts(account_id),
+  platform TEXT NOT NULL CHECK (platform IN ('facebook-page', 'instagram', 'threads')),
+  provider_comment_id TEXT NOT NULL,
+  provider_post_id TEXT NOT NULL,
+  provider_parent_id TEXT,
+  author_provider_id TEXT,
+  author_name TEXT,
+  text TEXT NOT NULL,
+  from_account INTEGER NOT NULL CHECK (from_account IN (0, 1)),
+  published_at INTEGER NOT NULL,
+  received_at INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'resolved', 'ignored')),
+  visibility TEXT NOT NULL CHECK (visibility IN ('visible', 'hidden', 'deleted')),
+  UNIQUE (account_id, provider_comment_id)
+);
+
+CREATE TABLE social_follower_snapshots (
+  account_id TEXT NOT NULL REFERENCES social_accounts(account_id),
+  workspace_id TEXT NOT NULL REFERENCES social_workspaces(social_workspace_id),
+  day TEXT NOT NULL CHECK (day GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  followers INTEGER CHECK (followers IS NULL OR followers >= 0),
+  observed_at INTEGER NOT NULL,
+  PRIMARY KEY (account_id, day)
+);
+
+CREATE TABLE "social_media" (
   file_id TEXT PRIMARY KEY,
-  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  workspace_id TEXT NOT NULL REFERENCES social_workspaces(social_workspace_id),
   content_type TEXT NOT NULL,
   byte_length INTEGER NOT NULL,
   created_at INTEGER NOT NULL
@@ -2787,18 +4350,122 @@ CREATE TABLE social_media (
 
 CREATE TABLE "social_oauth_attempts" (
   state TEXT PRIMARY KEY,
-  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  workspace_id TEXT NOT NULL REFERENCES social_workspaces(social_workspace_id),
   user_id TEXT NOT NULL,
   session_digest TEXT NOT NULL,
-  provider TEXT NOT NULL CHECK(provider IN ('facebook', 'instagram', 'threads')),
+  provider TEXT NOT NULL
+    CHECK (provider IN ('facebook', 'instagram', 'threads', 'tiktok', 'discord', 'linkedin', 'x')),
   expires_at INTEGER NOT NULL
 );
 
-CREATE TABLE social_posts (
+CREATE TABLE social_oauth_clients (
+  client_id TEXT PRIMARY KEY,
+  client_name TEXT NOT NULL,
+  client_uri TEXT,
+  redirect_uris_json TEXT NOT NULL CHECK (json_valid(redirect_uris_json)),
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE social_oauth_codes (
+  code_hash TEXT PRIMARY KEY,
+  grant_id TEXT NOT NULL REFERENCES social_oauth_grants(grant_id),
+  redirect_uri TEXT NOT NULL,
+  code_challenge TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used_at INTEGER
+);
+
+CREATE TABLE social_oauth_grants (
+  grant_id TEXT PRIMARY KEY,
+  client_id TEXT NOT NULL REFERENCES social_oauth_clients(client_id),
+  user_id TEXT NOT NULL,
+  -- The person's Supernala workspace, which is also their personal Social workspace.
+  workspace_id TEXT NOT NULL,
+  scope TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  last_used_at INTEGER,
+  revoked_at INTEGER
+);
+
+CREATE TABLE social_oauth_requests (
+  request_id TEXT PRIMARY KEY,
+  client_id TEXT NOT NULL REFERENCES social_oauth_clients(client_id),
+  redirect_uri TEXT NOT NULL,
+  code_challenge TEXT NOT NULL,
+  state TEXT,
+  scope TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'denied')),
+  expires_at INTEGER NOT NULL
+);
+
+CREATE TABLE social_oauth_tokens (
+  token_hash TEXT PRIMARY KEY,
+  grant_id TEXT NOT NULL REFERENCES social_oauth_grants(grant_id),
+  kind TEXT NOT NULL CHECK (kind IN ('access', 'refresh')),
+  expires_at INTEGER NOT NULL,
+  -- A used refresh token is rotated out; presenting it again revokes the whole grant.
+  used_at INTEGER,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE "social_post_schedules" (
+  post_id TEXT PRIMARY KEY REFERENCES social_posts(post_id),
+  workspace_id TEXT NOT NULL REFERENCES social_workspaces(social_workspace_id),
+  publish_at INTEGER NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('scheduled', 'claimed', 'cancelled')),
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE "social_posts" (
   post_id TEXT PRIMARY KEY,
-  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  workspace_id TEXT NOT NULL REFERENCES social_workspaces(social_workspace_id),
   record_json TEXT NOT NULL CHECK (json_valid(record_json)),
   created_at INTEGER NOT NULL
+);
+
+CREATE TABLE "social_publish_checks" (
+  post_id TEXT NOT NULL REFERENCES social_posts(post_id),
+  account_id TEXT NOT NULL REFERENCES social_accounts(account_id),
+  workspace_id TEXT NOT NULL REFERENCES social_workspaces(social_workspace_id),
+  user_id TEXT NOT NULL,
+  provider_publish_id TEXT NOT NULL,
+  attempts INTEGER NOT NULL,
+  next_check_at INTEGER NOT NULL,
+  PRIMARY KEY (post_id, account_id)
+);
+
+CREATE TABLE "social_workspace_invitations" (
+  invitation_id TEXT PRIMARY KEY,
+  social_workspace_id TEXT NOT NULL REFERENCES social_workspaces(social_workspace_id),
+  email TEXT NOT NULL CHECK (email = lower(email)),
+  role TEXT NOT NULL CHECK (role IN ('admin', 'member', 'viewer')),
+  status TEXT NOT NULL CHECK (status IN ('pending', 'accepted', 'declined', 'revoked')),
+  invited_by TEXT NOT NULL,
+  -- Whether Resend accepted the invitation email; acceptance is not inbox delivery.
+  email_status TEXT NOT NULL CHECK (email_status IN ('not-sent', 'accepted', 'failed')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE "social_workspace_members" (
+  social_workspace_id TEXT NOT NULL REFERENCES social_workspaces(social_workspace_id),
+  user_id TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('admin', 'member', 'viewer')),
+  status TEXT NOT NULL CHECK (status IN ('active', 'removed')),
+  joined_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (social_workspace_id, user_id)
+);
+
+CREATE TABLE social_workspaces (
+  social_workspace_id TEXT PRIMARY KEY,
+  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+  -- The personal workspace shares its creator's Supernala workspace ID and can't be archived.
+  personal INTEGER NOT NULL CHECK (personal IN (0, 1)),
+  status TEXT NOT NULL CHECK (status IN ('active', 'archived')),
+  created_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
 );
 
 CREATE TABLE success_billing_operations (
@@ -2827,10 +4494,17 @@ CREATE TABLE success_billing_operations (
   admitted_at INTEGER NOT NULL,
   completed_at INTEGER,
   updated_at INTEGER NOT NULL, spend_allocation_id TEXT, spend_origin_json TEXT, spend_finalization_json TEXT, collection_mode TEXT NOT NULL
-  DEFAULT 'exact' CHECK (collection_mode IN ('exact', 'up-to-available')),
+  DEFAULT 'exact' CHECK (collection_mode IN ('exact', 'up-to-available')), pending_charge TEXT,
   CHECK ((state = 'admitted' AND outcome_json IS NULL AND completed_at IS NULL)
     OR (state = 'debit-pending' AND outcome_json IS NOT NULL AND actual_charge IS NOT NULL AND completed_at IS NULL)
     OR (state IN ('charged', 'absorbed') AND outcome_json IS NOT NULL AND customer_charge IS NOT NULL AND merchant_absorbed IS NOT NULL AND completed_at IS NOT NULL))
+) WITHOUT ROWID;
+
+CREATE TABLE success_billing_router_handoffs (
+  operation_id TEXT PRIMARY KEY NOT NULL REFERENCES success_billing_operations(operation_id),
+  workspace_id TEXT NOT NULL,
+  charge TEXT NOT NULL,
+  handed_off_at INTEGER NOT NULL
 ) WITHOUT ROWID;
 
 CREATE TABLE success_inference_rating (
@@ -2849,6 +4523,109 @@ CREATE TABLE success_inference_rating (
   completion_evidence_json TEXT CHECK (completion_evidence_json IS NULL OR json_valid(completion_evidence_json)),
   last_checked_at INTEGER
 );
+
+CREATE TABLE team_conversation_humans (
+  conversation_id TEXT NOT NULL REFERENCES conversation_projections(conversation_id),
+  workspace_id TEXT NOT NULL REFERENCES team_workspaces(workspace_id),
+  user_id TEXT NOT NULL REFERENCES "user"(id),
+  status TEXT NOT NULL CHECK (status IN ('active', 'removed')),
+  joined_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (conversation_id, user_id)
+) WITHOUT ROWID;
+
+CREATE TABLE team_group_settings (
+  conversation_id TEXT PRIMARY KEY NOT NULL REFERENCES conversation_projections(conversation_id),
+  response_mode TEXT NOT NULL CHECK (response_mode IN ('calm', 'balanced', 'verbose')),
+  updated_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE team_member_removal_closures (
+  workspace_id TEXT NOT NULL REFERENCES team_workspaces(workspace_id),
+  user_id TEXT NOT NULL REFERENCES "user"(id),
+  removed_at INTEGER NOT NULL,
+  reason TEXT NOT NULL CHECK (reason = 'member-removed'),
+  status TEXT NOT NULL CHECK (status IN ('pending', 'closed', 'blocked')),
+  attempts INTEGER NOT NULL CHECK (attempts >= 0),
+  next_attempt_at INTEGER NOT NULL,
+  last_failure TEXT CHECK (last_failure IS NULL OR length(last_failure) <= 200),
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (workspace_id, user_id, removed_at)
+) WITHOUT ROWID;
+
+CREATE TABLE team_workspace_invitations (
+  invitation_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL REFERENCES team_workspaces(workspace_id),
+  email TEXT NOT NULL CHECK (email = lower(email)),
+  role TEXT NOT NULL CHECK (role IN ('admin', 'maintainer', 'member')),
+  status TEXT NOT NULL CHECK (status IN ('pending', 'accepted', 'declined', 'revoked')),
+  invited_by_user_id TEXT NOT NULL REFERENCES "user"(id),
+  -- Whether Resend accepted the invitation email; acceptance is not inbox delivery.
+  email_status TEXT NOT NULL CHECK (email_status IN ('not-sent', 'accepted', 'failed')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE team_workspace_members (
+  workspace_id TEXT NOT NULL REFERENCES team_workspaces(workspace_id),
+  user_id TEXT NOT NULL REFERENCES "user"(id),
+  role TEXT NOT NULL CHECK (role IN ('owner', 'admin', 'maintainer', 'member')),
+  status TEXT NOT NULL CHECK (status IN ('active', 'removed')),
+  version INTEGER NOT NULL CHECK (version >= 1),
+  joined_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (workspace_id, user_id)
+) WITHOUT ROWID;
+
+CREATE TABLE team_workspace_purchased_seats (
+  workspace_id TEXT PRIMARY KEY NOT NULL REFERENCES team_workspaces(workspace_id),
+  seats INTEGER NOT NULL CHECK (seats >= 0),
+  -- When the bought seats lapse; NULL when none are held.
+  valid_until INTEGER,
+  refreshed_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE team_workspaces (
+  workspace_id TEXT PRIMARY KEY NOT NULL REFERENCES workspaces(workspace_id),
+  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+  -- A small image data URL; the API checks its format.
+  logo TEXT CHECK (logo IS NULL OR length(logo) <= 48000),
+  created_by_user_id TEXT NOT NULL REFERENCES "user"(id),
+  client_operation_id TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('active', 'archived')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL, slug TEXT CHECK (
+  slug IS NULL OR (
+    length(slug) BETWEEN 2 AND 40
+    AND slug NOT GLOB '*[^a-z0-9-]*'
+    AND slug NOT GLOB '-*'
+    AND slug NOT GLOB '*-'
+    AND slug NOT GLOB '*--*'
+  )
+),
+  UNIQUE (created_by_user_id, client_operation_id)
+) WITHOUT ROWID;
+
+CREATE TABLE template_operation_receipts (
+  workspace_id TEXT NOT NULL,
+  operation_id TEXT NOT NULL CHECK (length(operation_id) BETWEEN 1 AND 200),
+  fingerprint TEXT NOT NULL,
+  result_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (workspace_id, operation_id)
+) WITHOUT ROWID;
+
+CREATE TABLE template_resource_origins (
+  workspace_id TEXT NOT NULL,
+  resource_kind TEXT NOT NULL,
+  resource_id TEXT NOT NULL,
+  template_id TEXT,
+  template_name TEXT NOT NULL,
+  template_version INTEGER NOT NULL,
+  published_version_id TEXT,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (workspace_id, resource_kind, resource_id)
+) WITHOUT ROWID;
 
 CREATE TABLE tracker_collection_schemas (
   tracker_id TEXT NOT NULL REFERENCES trackers(tracker_id),
@@ -2919,6 +4696,42 @@ CREATE TABLE "user" (
   "updatedAt" INTEGER NOT NULL
 );
 
+CREATE TABLE user_acquisition_touches (
+  user_id TEXT PRIMARY KEY NOT NULL REFERENCES "user"("id"),
+  source TEXT CHECK (source IS NULL OR length(source) <= 100),
+  medium TEXT CHECK (medium IS NULL OR length(medium) <= 100),
+  campaign TEXT CHECK (campaign IS NULL OR length(campaign) <= 150),
+  referrer_host TEXT CHECK (referrer_host IS NULL OR length(referrer_host) <= 253),
+  landing_path TEXT CHECK (landing_path IS NULL OR length(landing_path) <= 300),
+  first_seen_at INTEGER NOT NULL,
+  recorded_at INTEGER NOT NULL,
+  recorded_by TEXT NOT NULL CHECK (recorded_by IN ('browser', 'backfill'))
+) WITHOUT ROWID;
+
+CREATE TABLE user_profiles (
+  user_id TEXT PRIMARY KEY NOT NULL REFERENCES "user"(id),
+  username TEXT NOT NULL UNIQUE CHECK (
+    length(username) BETWEEN 2 AND 40
+    AND username NOT GLOB '*[^a-z0-9-]*'
+    AND username NOT GLOB '-*'
+    AND username NOT GLOB '*-'
+    AND username NOT GLOB '*--*'
+  ),
+  -- A restyled mascot or an uploaded photo; NULL is the Human mascot seeded from the user id.
+  avatar_json TEXT CHECK (avatar_json IS NULL OR json_valid(avatar_json)),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE vault_variable_reveals (
+  reveal_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  secret_id TEXT NOT NULL REFERENCES workspace_secrets(secret_id),
+  version INTEGER NOT NULL CHECK (version BETWEEN 1 AND 999999999),
+  revealed_by_user_id TEXT NOT NULL,
+  revealed_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
 CREATE TABLE "verification" (
   "id" TEXT PRIMARY KEY NOT NULL,
   "identifier" TEXT NOT NULL,
@@ -2948,6 +4761,60 @@ CREATE TABLE wasm_computer_output_exports (
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (session_id, action_id, source_path)
 );
+
+CREATE TABLE watch_assignment_repair_queue (
+  workspace_id TEXT PRIMARY KEY NOT NULL,
+  version INTEGER NOT NULL CHECK (version >= 1),
+  queued_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE watch_assignment_repairs (
+  workspace_id TEXT NOT NULL,
+  version INTEGER NOT NULL CHECK (version >= 1),
+  outcome TEXT NOT NULL CHECK (outcome IN ('repaired', 'skipped')),
+  moved INTEGER NOT NULL CHECK (moved >= 0),
+  finished_at INTEGER NOT NULL,
+  PRIMARY KEY (workspace_id, version)
+) WITHOUT ROWID;
+
+CREATE TABLE watch_plan_posts (
+  workspace_id TEXT NOT NULL,
+  -- The person the card is for (the personal Owner, or a Team member).
+  user_id TEXT NOT NULL,
+  local_date TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  receipt_id TEXT NOT NULL,
+  posted_at INTEGER NOT NULL,
+  PRIMARY KEY (workspace_id, user_id, local_date)
+) WITHOUT ROWID;
+
+CREATE TABLE watch_profile_queue (
+  connection_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL,
+  queued_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE watch_suggestion_activations (
+  suggestion_id TEXT PRIMARY KEY NOT NULL,
+  owner_id TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  -- The suggestion's payload: an app or web Watch draft.
+  payload_json TEXT NOT NULL,
+  -- The one human a Private suggestion was for; NULL for the Owner audience.
+  audience_user_id TEXT,
+  queued_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at INTEGER NOT NULL,
+  outcome TEXT CHECK (outcome IN ('created', 'refused')),
+  reason TEXT,
+  watch_id TEXT,
+  finished_at INTEGER
+) WITHOUT ROWID;
 
 CREATE TABLE web_search_operations (
   operation_id TEXT PRIMARY KEY NOT NULL,
@@ -3005,7 +4872,7 @@ CREATE TABLE work_memory_search_records (
   status TEXT NOT NULL CHECK (status IN ('active', 'retracted')),
   content TEXT NOT NULL,
   vector_id TEXT NOT NULL,
-  embedding_complete INTEGER NOT NULL DEFAULT 0 CHECK (embedding_complete IN (0, 1)),
+  embedding_complete INTEGER NOT NULL DEFAULT 0 CHECK (embedding_complete IN (0, 1)), private_user_id TEXT,
   UNIQUE(vector_id)
 ) WITHOUT ROWID;
 
@@ -3030,10 +4897,15 @@ CREATE TABLE workspace_agents (
   UNIQUE (workspace_id, agent_id)
 ) WITHOUT ROWID;
 
-CREATE TABLE workspace_billing_accounts (
+CREATE TABLE workspace_authority_revisions (
+  workspace_id TEXT PRIMARY KEY NOT NULL,
+  revision INTEGER NOT NULL CHECK (revision >= 1)
+) WITHOUT ROWID;
+
+CREATE TABLE "workspace_billing_accounts" (
   workspace_id TEXT PRIMARY KEY NOT NULL REFERENCES workspaces(workspace_id),
   external_customer_id TEXT NOT NULL UNIQUE,
-  plan TEXT CHECK (plan IS NULL OR plan IN ('go', 'standard', 'plus')),
+  plan TEXT CHECK (plan IS NULL OR plan IN ('go', 'standard', 'plus', 'team')),
   plan_revision TEXT,
   plan_status TEXT NOT NULL DEFAULT 'unsubscribed'
     CHECK (plan_status IN ('unsubscribed', 'active', 'expired')),
@@ -3046,13 +4918,15 @@ CREATE TABLE workspace_billing_accounts (
   billing_change_cursor TEXT,
   source_revision TEXT NOT NULL DEFAULT 'local-bootstrap-v1',
   billing_recovery_attempted_at INTEGER NOT NULL DEFAULT 0,
-  updated_at INTEGER NOT NULL, billing_package_publication_generation TEXT
-CHECK (billing_package_publication_generation IS NULL OR (
-  length(billing_package_publication_generation) BETWEEN 1 AND 16
-  AND billing_package_publication_generation GLOB '[1-9]*'
-  AND billing_package_publication_generation NOT GLOB '*[^0-9]*'
-)), billing_customer_missing_at INTEGER
-CHECK (billing_customer_missing_at IS NULL OR billing_customer_missing_at >= 0),
+  updated_at INTEGER NOT NULL,
+  billing_package_publication_generation TEXT
+    CHECK (billing_package_publication_generation IS NULL OR (
+      length(billing_package_publication_generation) BETWEEN 1 AND 16
+      AND billing_package_publication_generation GLOB '[1-9]*'
+      AND billing_package_publication_generation NOT GLOB '*[^0-9]*'
+    )),
+  billing_customer_missing_at INTEGER
+    CHECK (billing_customer_missing_at IS NULL OR billing_customer_missing_at >= 0),
   CHECK (
     period_started_at IS NULL OR period_ends_at IS NULL
       OR period_ends_at > period_started_at
@@ -3388,6 +5262,34 @@ CREATE TABLE workspace_conversations (
   UNIQUE (workspace_id, conversation_id)
 ) WITHOUT ROWID;
 
+CREATE TABLE workspace_dashboard_versions (
+  dashboard_id TEXT NOT NULL REFERENCES workspace_dashboards(dashboard_id),
+  version INTEGER NOT NULL CHECK (version >= 1),
+  source TEXT NOT NULL,
+  bundle TEXT NOT NULL,
+  manifest_json TEXT NOT NULL,
+  warnings_json TEXT NOT NULL,
+  author_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (dashboard_id, version)
+) WITHOUT ROWID;
+
+CREATE TABLE workspace_dashboards (
+  dashboard_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  slug TEXT NOT NULL,
+  title TEXT NOT NULL,
+  description TEXT,
+  current_version INTEGER NOT NULL CHECK (current_version >= 1),
+  creator_agent_id TEXT,
+  conversation_id TEXT,
+  -- The Tracker this Dashboard was converted from when Trackers were retired.
+  source_tracker_id TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  archived_at INTEGER
+, app_agent_id TEXT, app_conversation_id TEXT);
+
 CREATE TABLE workspace_databases (
   database_id TEXT PRIMARY KEY NOT NULL,
   workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
@@ -3396,6 +5298,26 @@ CREATE TABLE workspace_databases (
   last_operation_id TEXT NOT NULL,
   archived_at INTEGER,
   UNIQUE (workspace_id, database_id)
+);
+
+CREATE TABLE workspace_documents (
+  document_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  title TEXT NOT NULL,
+  icon TEXT,
+  status TEXT NOT NULL CHECK (status IN ('active', 'archived')),
+  version INTEGER NOT NULL CHECK (version >= 1),
+  content_json TEXT NOT NULL,
+  content_bytes INTEGER NOT NULL CHECK (content_bytes >= 0),
+  excerpt TEXT NOT NULL,
+  created_by_user_id TEXT,
+  created_by_agent_id TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  archived_at INTEGER,
+  last_operation_id TEXT NOT NULL,
+  CHECK ((created_by_user_id IS NULL) <> (created_by_agent_id IS NULL)),
+  CHECK ((status = 'archived') = (archived_at IS NOT NULL))
 );
 
 CREATE TABLE workspace_file_deletion_agent_wakes (
@@ -3507,6 +5429,11 @@ CREATE TABLE workspace_file_grants (
       AND created_by_agent_id IS NOT NULL
       AND created_by_profile_version IS NOT NULL)
   )
+) WITHOUT ROWID;
+
+CREATE TABLE workspace_file_image_dimension_backfill (
+  file_id TEXT PRIMARY KEY NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0)
 ) WITHOUT ROWID;
 
 CREATE TABLE workspace_file_operational_usage (
@@ -3756,7 +5683,7 @@ CREATE TABLE workspace_file_tombstones (
   operation_id TEXT NOT NULL,
   deletion_version INTEGER NOT NULL CHECK (deletion_version >= 1),
   deleted_by_user_id TEXT NOT NULL,
-  deleted_at INTEGER NOT NULL,
+  deleted_at INTEGER NOT NULL, content_released_at INTEGER, purged_at INTEGER,
   PRIMARY KEY (workspace_id, file_id),
   UNIQUE (workspace_id, operation_id),
   FOREIGN KEY (file_id, workspace_id) REFERENCES workspace_files(file_id, workspace_id),
@@ -3840,7 +5767,8 @@ CREATE TABLE "workspace_files" (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL, source_provenance TEXT NOT NULL DEFAULT 'user-upload'
 CHECK (source_provenance IN ('user-upload', 'computer-export', 'agent-generated', 'system-generated')), operational_limit_bytes INTEGER
-CHECK (operational_limit_bytes IS NULL OR operational_limit_bytes > 0), created_by_service_id TEXT, service_upload_sha256 TEXT,
+CHECK (operational_limit_bytes IS NULL OR operational_limit_bytes > 0), created_by_service_id TEXT, service_upload_sha256 TEXT, created_by_machine_id TEXT REFERENCES machines(machine_id), machine_prompt_image INTEGER NOT NULL DEFAULT 0
+  CHECK (machine_prompt_image IN (0, 1)), machine_session_id TEXT, temporary_expires_at INTEGER, image_width INTEGER CHECK (image_width IS NULL OR image_width > 0), image_height INTEGER CHECK (image_height IS NULL OR image_height > 0),
   UNIQUE (file_id, workspace_id),
   UNIQUE (workspace_id, upload_operation_id),
   UNIQUE (workspace_id, display_name_key),
@@ -3894,6 +5822,12 @@ CHECK (operational_limit_bytes IS NULL OR operational_limit_bytes > 0), created_
   )
 ) WITHOUT ROWID;
 
+CREATE TABLE workspace_former_slugs (
+  slug TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL,
+  retired_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
 CREATE TABLE workspace_forms (
   form_id TEXT PRIMARY KEY NOT NULL,
   workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
@@ -3904,6 +5838,12 @@ CREATE TABLE workspace_forms (
   form_json TEXT NOT NULL,
   last_operation_id TEXT NOT NULL
 );
+
+CREATE TABLE workspace_human_visits (
+  workspace_id TEXT PRIMARY KEY NOT NULL,
+  user_id TEXT NOT NULL,
+  visited_at INTEGER NOT NULL
+) WITHOUT ROWID;
 
 CREATE TABLE workspace_memberships (
   workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
@@ -3974,6 +5914,16 @@ CREATE TABLE workspace_message_search_state (
   updated_at INTEGER NOT NULL
 ) WITHOUT ROWID;
 
+CREATE TABLE workspace_observation_erasures (
+  erasure_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id TEXT NOT NULL,
+  connection_id TEXT,
+  reason TEXT NOT NULL CHECK (reason IN (
+    'disconnected', 'last-grant-revoked', 'uninstalled', 'workspace-deleted'
+  )),
+  queued_at INTEGER NOT NULL
+);
+
 CREATE TABLE workspace_plugin_activations (
   activation_id TEXT PRIMARY KEY NOT NULL,
   installation_id TEXT NOT NULL REFERENCES plugin_installations(installation_id),
@@ -3988,17 +5938,31 @@ CREATE TABLE workspace_plugin_activations (
   UNIQUE (workspace_id, client_operation_id)
 ) WITHOUT ROWID;
 
+CREATE TABLE workspace_proactive_settings (
+  workspace_id TEXT PRIMARY KEY NOT NULL REFERENCES workspaces(workspace_id),
+  nudges_enabled INTEGER NOT NULL CHECK (nudges_enabled IN (0, 1)),
+  daily_nudge_cap INTEGER NOT NULL CHECK (daily_nudge_cap BETWEEN 0 AND 24),
+  quiet_hours_start TEXT NOT NULL CHECK (quiet_hours_start GLOB '[0-2][0-9]:[0-5][0-9]'),
+  quiet_hours_end TEXT NOT NULL CHECK (quiet_hours_end GLOB '[0-2][0-9]:[0-5][0-9]'),
+  default_proactive_agent_id TEXT REFERENCES agent_profiles(agent_id),
+  dreaming_enabled INTEGER NOT NULL CHECK (dreaming_enabled IN (0, 1)),
+  updated_by_user_id TEXT NOT NULL REFERENCES "user"(id),
+  updated_at INTEGER NOT NULL
+, default_commitments_interest INTEGER NOT NULL DEFAULT 1
+  CHECK (default_commitments_interest IN (0, 1)), evening_digest_at TEXT NOT NULL DEFAULT '18:00'
+  CHECK (evening_digest_at GLOB '[0-2][0-9]:[0-5][0-9]')) WITHOUT ROWID;
+
 CREATE TABLE workspace_reference_directory_revisions (
   workspace_id TEXT PRIMARY KEY NOT NULL REFERENCES workspaces(workspace_id),
   revision INTEGER NOT NULL CHECK (revision >= 1)
 ) WITHOUT ROWID;
 
-CREATE TABLE workspace_resource_user_event_outbox (
+CREATE TABLE "workspace_resource_user_event_outbox" (
   sequence INTEGER PRIMARY KEY AUTOINCREMENT,
   workspace_id TEXT NOT NULL,
   user_id TEXT NOT NULL,
   resource_kind TEXT NOT NULL
-    CHECK (resource_kind IN ('design', 'site', 'form', 'database', 'tracker')),
+    CHECK (resource_kind IN ('design', 'site', 'form', 'database', 'tracker', 'document', 'dashboard')),
   resource_id TEXT NOT NULL
 );
 
@@ -4012,7 +5976,13 @@ CREATE TABLE workspace_secrets (
   encrypted_value_json TEXT NOT NULL CHECK (json_valid(encrypted_value_json)),
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
-  revoked_at INTEGER, browser_origin TEXT DEFAULT NULL,
+  revoked_at INTEGER, browser_origin TEXT DEFAULT NULL, kind TEXT NOT NULL DEFAULT 'secret'
+  CHECK (kind IN ('secret', 'variable')), sensitive INTEGER DEFAULT NULL
+  CHECK (
+    (kind = 'secret' AND sensitive IS NULL)
+    OR (kind = 'variable' AND COALESCE(sensitive IN (0, 1), 0))
+  ), owner_user_id TEXT REFERENCES "user"(id), visibility TEXT NOT NULL DEFAULT 'workspace'
+  CHECK (visibility IN ('personal', 'workspace')), shared_at INTEGER,
   FOREIGN KEY (workspace_id, created_by_user_id)
     REFERENCES workspace_memberships(workspace_id, user_id)
 ) WITHOUT ROWID;
@@ -4059,12 +6029,88 @@ CREATE TABLE workspace_service_event_activation (
   updated_at INTEGER NOT NULL CHECK (updated_at >= 0)
 ) WITHOUT ROWID;
 
-CREATE TABLE workspace_service_ingress_diagnostics (
+CREATE TABLE workspace_service_flow_draft_history (
+  service_id TEXT NOT NULL REFERENCES workspace_service_flow_drafts(service_id),
+  revision INTEGER NOT NULL CHECK (revision >= 1),
+  workspace_id TEXT NOT NULL,
+  author_json TEXT NOT NULL CHECK (json_valid(author_json)),
+  summary TEXT NOT NULL,
+  node_ids_json TEXT NOT NULL CHECK (json_valid(node_ids_json)),
+  published_number INTEGER,
+  draft_json TEXT NOT NULL CHECK (json_valid(draft_json)),
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (service_id, revision)
+) WITHOUT ROWID;
+
+CREATE TABLE workspace_service_flow_drafts (
+  service_id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  owner_user_id TEXT NOT NULL REFERENCES "user"(id),
+  name TEXT NOT NULL,
+  revision INTEGER NOT NULL CHECK (revision >= 1),
+  draft_json TEXT NOT NULL CHECK (json_valid(draft_json)),
+  -- The graph last published, to tell which steps changed since and need the Owner's review.
+  published_graph_json TEXT CHECK (published_graph_json IS NULL OR json_valid(published_graph_json)),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  archived_at INTEGER
+) WITHOUT ROWID;
+
+CREATE TABLE workspace_service_flow_runs (
+  run_id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  service_id TEXT NOT NULL,
+  revision_number INTEGER NOT NULL,
+  trigger_kind TEXT NOT NULL,
+  trigger_label TEXT NOT NULL,
+  test INTEGER NOT NULL CHECK (test IN (0, 1)),
+  state TEXT NOT NULL
+    CHECK (state IN ('running', 'waiting', 'succeeded', 'failed', 'uncertain', 'stopped', 'expired')),
+  waiting_on TEXT CHECK (waiting_on IS NULL OR waiting_on IN ('owner', 'agent', 'time', 'computer')),
+  started_at INTEGER NOT NULL,
+  ended_at INTEGER,
+  step_count INTEGER NOT NULL,
+  error TEXT,
+  search_text TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE workspace_service_flow_user_event_outbox (
+  sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  service_id TEXT NOT NULL,
+  scope TEXT NOT NULL CHECK (scope IN ('draft', 'runs', 'inbox')),
+  run_id TEXT
+);
+
+CREATE TABLE workspace_service_inbox_items (
+  item_id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  owner_user_id TEXT NOT NULL REFERENCES "user"(id),
+  service_id TEXT NOT NULL,
+  run_id TEXT NOT NULL,
+  step_key TEXT NOT NULL,
+  node_id TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('approval', 'input')),
+  title TEXT NOT NULL,
+  details TEXT NOT NULL,
+  fields_json TEXT NOT NULL CHECK (json_valid(fields_json)),
+  state TEXT NOT NULL CHECK (state IN ('waiting', 'answered', 'expired', 'cancelled')),
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  reminded_at INTEGER,
+  answered_at INTEGER,
+  answered_by_user_id TEXT,
+  answer_json TEXT CHECK (answer_json IS NULL OR json_valid(answer_json))
+) WITHOUT ROWID;
+
+CREATE TABLE "workspace_service_ingress_diagnostics" (
   diagnostic_id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
   service_id TEXT NOT NULL REFERENCES workspace_services(service_id),
   created_at INTEGER NOT NULL,
-  result TEXT NOT NULL CHECK (result IN ('admitted','verification-rejected','invalid-request','body-too-large','request-timeout','service-unavailable','secret-unavailable','admission-conflict')),
+  result TEXT NOT NULL CHECK (result IN ('admitted','verification-rejected','invalid-request','body-too-large','request-timeout','service-unavailable','secret-unavailable','admission-conflict','ping-received','event-ignored','unconfirmed-received')),
   invocation_id TEXT,
   CHECK ((result = 'admitted') = (invocation_id IS NOT NULL))
 );
@@ -4104,6 +6150,29 @@ CREATE TABLE workspace_service_tool_grants (
   PRIMARY KEY (service_id, tool_name, agent_id)
 );
 
+CREATE TABLE workspace_service_trigger_outbox (
+  sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+  database_id TEXT NOT NULL,
+  record_id TEXT NOT NULL,
+  event TEXT NOT NULL CHECK (event IN ('added', 'changed', 'deleted')),
+  before_json TEXT,
+  after_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE workspace_service_trigger_subscriptions (
+  service_id TEXT NOT NULL,
+  trigger_index INTEGER NOT NULL CHECK (trigger_index BETWEEN 0 AND 7),
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  kind TEXT NOT NULL CHECK (kind IN ('database', 'form', 'calendar')),
+  -- The Database a database or form trigger watches, or the Owner a calendar trigger watches.
+  target_id TEXT NOT NULL,
+  form_id TEXT,
+  settings_json TEXT NOT NULL CHECK (json_valid(settings_json)),
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (service_id, trigger_index)
+) WITHOUT ROWID;
+
 CREATE TABLE workspace_services (
   service_id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
@@ -4130,7 +6199,7 @@ CREATE TABLE workspace_sites (
   head_revision_id TEXT,
   metadata_json TEXT NOT NULL CHECK(json_valid(metadata_json)),
   last_operation_id TEXT NOT NULL
-);
+, deleted_at INTEGER, purged_at INTEGER);
 
 CREATE TABLE workspace_skill_objects (
   workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
@@ -4177,17 +6246,130 @@ CREATE TABLE workspace_skills (
   UNIQUE (workspace_id, client_operation_id)
 );
 
+CREATE TABLE workspace_template_versions (
+  template_id TEXT NOT NULL REFERENCES workspace_templates(template_id),
+  version INTEGER NOT NULL CHECK (version >= 1),
+  -- TemplateBundle JSON: Workspace-independent, local keys only.
+  bundle_json TEXT NOT NULL CHECK (length(bundle_json) <= 4000000),
+  includes_data INTEGER NOT NULL CHECK (includes_data IN (0, 1)),
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (template_id, version)
+) WITHOUT ROWID;
+
+CREATE TABLE "workspace_templates" (
+  template_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  kind TEXT NOT NULL CHECK (kind IN ('design', 'database', 'tracker', 'form', 'site', 'workflow', 'document', 'bot', 'routine')),
+  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+  description TEXT NOT NULL DEFAULT '' CHECK (length(description) <= 500),
+  status TEXT NOT NULL CHECK (status IN ('active', 'deleted')),
+  current_version INTEGER NOT NULL CHECK (current_version >= 1),
+  -- Saved Templates remember their source Resource for Update from source; installed ones remember
+  -- the Published Template version they came from. Exactly one of the two is set. A Bot Template
+  -- made in the wizard records source kind 'bot-draft' and its source Bot, or 'scratch'.
+  source_kind TEXT,
+  source_id TEXT,
+  installed_from TEXT,
+  creator_user_id TEXT,
+  creator_agent_id TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL, installed_definition_id TEXT,
+  CHECK ((source_kind IS NULL) = (source_id IS NULL)),
+  CHECK ((source_kind IS NULL) <> (installed_from IS NULL))
+) WITHOUT ROWID;
+
+CREATE TABLE workspace_vault_versions (
+  workspace_id TEXT PRIMARY KEY NOT NULL,
+  version INTEGER NOT NULL,
+  ever_maskable INTEGER NOT NULL DEFAULT 0 CHECK (ever_maskable IN (0, 1))
+) WITHOUT ROWID;
+
 CREATE TABLE workspaces (
   workspace_id TEXT PRIMARY KEY NOT NULL,
   kind TEXT NOT NULL CHECK (kind IN ('personal')),
   status TEXT NOT NULL CHECK (status IN ('active', 'soft-deleted')),
   created_by_user_id TEXT NOT NULL REFERENCES "user"("id"),
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL, design_renderer TEXT
+  CHECK (design_renderer IS NULL OR design_renderer IN ('engine', 'dom')),
   UNIQUE (created_by_user_id, kind)
 ) WITHOUT ROWID;
 
+CREATE TABLE x_connect_notices (
+  x_user_id TEXT PRIMARY KEY NOT NULL,
+  noticed_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE x_connections (
+  user_id TEXT PRIMARY KEY NOT NULL REFERENCES "user"("id"),
+  workspace_id TEXT NOT NULL REFERENCES workspaces(workspace_id),
+  x_user_id TEXT NOT NULL,
+  x_username TEXT NOT NULL,
+  agent_id TEXT NOT NULL REFERENCES agent_profiles(agent_id),
+  status TEXT NOT NULL CHECK (status IN ('active', 'revoked')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE x_mention_cursor (
+  bot_user_id TEXT PRIMARY KEY NOT NULL,
+  since_post_id TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE x_mention_replies (
+  mention_post_id TEXT NOT NULL REFERENCES x_mentions(post_id),
+  ordinal INTEGER NOT NULL CHECK (ordinal >= 1),
+  state TEXT NOT NULL CHECK (state IN ('posting', 'posted', 'uncertain', 'failed')),
+  billing_operation_id TEXT NOT NULL,
+  reply_post_id TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (mention_post_id, ordinal)
+) WITHOUT ROWID;
+
+CREATE TABLE x_mentions (
+  post_id TEXT PRIMARY KEY NOT NULL,
+  author_id TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (
+    status IN ('received', 'ignored', 'dispatched', 'replied', 'unfunded', 'failed')
+  ),
+  user_id TEXT REFERENCES "user"("id"),
+  workspace_id TEXT REFERENCES workspaces(workspace_id),
+  agent_id TEXT REFERENCES agent_profiles(agent_id),
+  supernala_conversation_id TEXT,
+  answer_text TEXT,
+  -- 'posting' is written before the X call; a lapsed 'posting' row has an unknown outcome and
+  -- is never posted again, because a second post would charge the User twice.
+  reply_state TEXT NOT NULL DEFAULT 'none' CHECK (reply_state IN ('none', 'posting', 'posted')),
+  billing_operation_id TEXT,
+  reply_charge TEXT,
+  reply_post_id TEXT,
+  failure_reason TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  lease_until INTEGER NOT NULL DEFAULT 0,
+  received_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE x_post_cache (
+  post_id TEXT PRIMARY KEY NOT NULL,
+  author_id TEXT NOT NULL,
+  author_username TEXT,
+  text TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  in_reply_to_post_id TEXT,
+  created_at INTEGER NOT NULL,
+  cached_at INTEGER NOT NULL,
+  -- When this post's direct replies were last searched; a recent search is reused from the
+  -- cache instead of paying for the same replies again.
+  replies_searched_at INTEGER
+) WITHOUT ROWID;
+
 CREATE UNIQUE INDEX "account_provider_account_idx" ON "account" ("providerId", "accountId");
+
+CREATE INDEX account_study_queue_due ON account_study_queue (next_attempt_at);
 
 CREATE INDEX "account_userId_idx" ON "account" ("userId");
 
@@ -4198,14 +6380,22 @@ CREATE UNIQUE INDEX agent_agent_direct_active_pair
   ON agent_agent_direct_conversations (workspace_id, first_agent_id, second_agent_id)
   WHERE status = 'active';
 
+CREATE INDEX agent_backends_workspace ON agent_backends (workspace_id, agent_id);
+
 CREATE INDEX agent_browser_screenshot_grants_work
   ON agent_browser_screenshot_grants (agent_id, conversation_id, work_id, invocation_id);
 
 CREATE INDEX agent_carousel_export_grants_work
   ON agent_carousel_export_grants (agent_id, conversation_id, work_id, invocation_id);
 
+CREATE INDEX agent_document_export_grants_work
+  ON agent_document_export_grants (agent_id, conversation_id, work_id, invocation_id);
+
 CREATE INDEX agent_image_generation_grants_work
   ON agent_image_generation_grants (agent_id, conversation_id, work_id, invocation_id);
+
+CREATE INDEX agent_pinned_resources_by_position
+  ON agent_pinned_resources (owner_id, agent_id, position);
 
 CREATE INDEX agent_plugin_grants_active_workspace_agent
   ON agent_plugin_grants (workspace_id, agent_id, connection_id)
@@ -4238,12 +6428,85 @@ CREATE INDEX agent_questions_work_id ON agent_questions(agent_work_id)
 CREATE INDEX application_user_event_outbox_sequence
   ON application_user_event_outbox (sequence);
 
+CREATE INDEX artifact_prepared_object_files_by_file
+  ON artifact_prepared_object_files (workspace_id, file_id);
+
 CREATE INDEX artifact_references_recovery
   ON artifact_references (status, updated_at, reference_id)
   WHERE status = 'prepared';
 
+CREATE INDEX bot_area_understandings_workspace ON bot_area_understandings (workspace_id);
+
 CREATE INDEX bot_chat_operations_owner_conversation
   ON bot_chat_operations (owner_id, conversation_id);
+
+CREATE INDEX bot_connector_chats_conversation ON bot_connector_chats (conversation_id, status);
+
+CREATE UNIQUE INDEX bot_connector_chats_external
+  ON bot_connector_chats (connector_id, external_chat_id, external_thread_id);
+
+CREATE INDEX bot_connector_guest_sessions_conversation
+  ON bot_connector_guest_sessions (conversation_id, handed_to_owner_at);
+
+CREATE INDEX bot_connector_guest_sessions_guest
+  ON bot_connector_guest_sessions (connector_id, scope, external_user_id);
+
+CREATE INDEX bot_connector_guest_turns_agent ON bot_connector_guest_turns (agent_id, created_at);
+
+CREATE INDEX bot_connector_guest_turns_created ON bot_connector_guest_turns (created_at);
+
+CREATE INDEX bot_connector_inbound_pending ON bot_connector_inbound (state, updated_at);
+
+CREATE INDEX bot_connector_link_codes_connector ON bot_connector_link_codes (connector_id, status);
+
+CREATE INDEX bot_connector_machine_approvals_agent
+  ON bot_connector_machine_approvals (agent_id, status);
+
+CREATE INDEX bot_connector_machine_approvals_chat
+  ON bot_connector_machine_approvals (connector_id, scope, status);
+
+CREATE INDEX bot_connector_machine_approvals_expiry
+  ON bot_connector_machine_approvals (status, expires_at);
+
+CREATE INDEX bot_connector_seen_last_seen ON bot_connector_seen (last_seen_at);
+
+CREATE UNIQUE INDEX bot_connectors_live_agent_platform
+  ON bot_connectors (workspace_id, agent_id, platform)
+  WHERE status <> 'disconnected';
+
+CREATE UNIQUE INDEX bot_connectors_live_bot
+  ON bot_connectors (platform, external_bot_id)
+  WHERE status <> 'disconnected';
+
+CREATE INDEX bot_template_drafts_conversation
+  ON bot_template_drafts (creator_conversation_id, creator_agent_id, status)
+  WHERE creator_conversation_id IS NOT NULL;
+
+CREATE INDEX browser_routine_runs_batch ON browser_routine_runs (batch_id, batch_index);
+
+CREATE INDEX browser_routine_runs_routine ON browser_routine_runs (routine_id, started_at);
+
+CREATE INDEX browser_routine_runs_workspace ON browser_routine_runs (workspace_id, started_at);
+
+CREATE INDEX browser_routine_schedules_due ON browser_routine_schedules (status, next_run_at);
+
+CREATE INDEX browser_routine_schedules_routine ON browser_routine_schedules (routine_id);
+
+CREATE INDEX browser_routines_agent ON browser_routines (workspace_id, agent_id, status);
+
+CREATE INDEX browser_routines_workspace ON browser_routines (workspace_id, status, updated_at);
+
+CREATE INDEX browser_secret_inputs_available
+  ON browser_secret_inputs (workspace_id, agent_id, conversation_id, environment_name, created_at DESC)
+  WHERE consumed_at IS NULL;
+
+CREATE INDEX browser_secret_inputs_ciphertext_expiry
+  ON browser_secret_inputs (expires_at)
+  WHERE encrypted_value_json IS NOT NULL;
+
+CREATE INDEX browser_secret_inputs_temporary
+  ON browser_secret_inputs (workspace_id, agent_id, environment_name, expires_at DESC)
+  WHERE reusable = 1;
 
 CREATE INDEX calendar_authorization_attempts_expiry
   ON calendar_authorization_attempts (expires_at);
@@ -4266,8 +6529,14 @@ CREATE INDEX calendar_events_owner_span ON calendar_events(owner_id, starts_at);
 
 CREATE UNIQUE INDEX calendar_events_series_occurrence ON calendar_events(owner_id, series_event_id, original_starts_at) WHERE series_event_id IS NOT NULL;
 
-CREATE UNIQUE INDEX calendar_integrations_owner_provider
-  ON calendar_integrations (owner_id, provider);
+CREATE INDEX calendar_integrations_connected_by
+  ON calendar_integrations (owner_id, connected_by_user_id);
+
+CREATE INDEX calendar_integrations_owner ON calendar_integrations (owner_id, created_at);
+
+CREATE UNIQUE INDEX calendar_integrations_owner_account
+  ON calendar_integrations (owner_id, provider, external_account_id)
+  WHERE external_account_id IS NOT NULL;
 
 CREATE INDEX calendar_integrations_sync_due ON calendar_integrations (status, synced_at);
 
@@ -4294,6 +6563,13 @@ CREATE INDEX conversation_read_states_conversation
 
 CREATE UNIQUE INDEX dashboards_owner_slug ON dashboards (owner_id, slug);
 
+CREATE INDEX database_indexed_properties_building
+  ON database_indexed_properties(requested_at, database_id, property)
+  WHERE status = 'building';
+
+CREATE INDEX database_record_values_order
+  ON database_record_values(database_id, property, value, record_id);
+
 CREATE INDEX database_records_live ON database_records(database_id, archived_at, record_id);
 
 CREATE UNIQUE INDEX dataset_rows_creation_operation
@@ -4302,9 +6578,31 @@ CREATE UNIQUE INDEX dataset_rows_creation_operation
 CREATE INDEX dataset_rows_owner_dataset_time
   ON dataset_rows (owner_id, dataset, recorded_at);
 
+CREATE INDEX document_file_references_file ON document_file_references(file_id);
+
+CREATE INDEX dream_reports_by_owner ON dream_reports (owner_id, created_at);
+
+CREATE INDEX dream_skill_changes_by_agent
+  ON dream_skill_changes (workspace_id, agent_id, created_at DESC);
+
+CREATE INDEX dream_skill_changes_by_skill
+  ON dream_skill_changes (workspace_id, skill_id, created_at DESC);
+
+CREATE INDEX dream_suggestions_by_fingerprint
+  ON dream_suggestions (owner_id, agent_id, fingerprint, status);
+
+CREATE UNIQUE INDEX dream_suggestions_one_pending
+  ON dream_suggestions (owner_id, agent_id, fingerprint) WHERE status = 'pending';
+
+CREATE INDEX dream_suggestions_pending_by_owner
+  ON dream_suggestions (owner_id, status, created_at);
+
 CREATE UNIQUE INDEX form_submissions_canonical_operation ON form_submissions(operation_id) WHERE portal_authority_fingerprint IS NOT NULL;
 
 CREATE INDEX form_submissions_recent ON form_submissions(form_id, submitted_at, record_id);
+
+CREATE INDEX gateway_usage_operations_workspace_time
+  ON gateway_usage_operations (workspace_id, recorded_at);
 
 CREATE UNIQUE INDEX human_agent_direct_active_pair
   ON human_agent_direct_conversations (workspace_id, user_id, agent_id)
@@ -4324,11 +6622,127 @@ CREATE INDEX inference_absorption_release_receipts
 CREATE INDEX inference_policy_waits_created_at
   ON inference_policy_waits (created_at, conversation_id, invocation_id);
 
+CREATE INDEX machine_pairings_address ON machine_pairings (client_address_digest, created_at);
+
+CREATE UNIQUE INDEX machine_pairings_pending_code
+  ON machine_pairings (user_code)
+  WHERE status = 'pending';
+
+CREATE INDEX machine_people_user ON machine_people (user_id, machine_id);
+
+CREATE UNIQUE INDEX machine_projects_active_path ON machine_projects (machine_id, path)
+  WHERE archived_at IS NULL;
+
+CREATE INDEX machine_projects_workspace ON machine_projects (workspace_id, created_at);
+
+CREATE INDEX machine_session_participants_user
+  ON machine_session_participants (workspace_id, user_id, session_id);
+
+CREATE INDEX machine_session_tombstones_unpurged ON machine_session_tombstones (purged_at, deleted_at);
+
+CREATE INDEX machine_sessions_machine ON machine_sessions (machine_id, last_activity_at);
+
+CREATE INDEX machine_sessions_owner
+  ON machine_sessions (workspace_id, owner_user_id, last_activity_at);
+
+CREATE INDEX machine_sessions_parent
+  ON machine_sessions (workspace_id, created_by_machine_session_id)
+  WHERE created_by_machine_session_id IS NOT NULL;
+
+CREATE INDEX machine_sessions_project ON machine_sessions (project_id, last_activity_at);
+
+CREATE INDEX machine_sessions_workspace ON machine_sessions (workspace_id, last_activity_at);
+
+CREATE INDEX machine_terminal_sessions_machine ON machine_terminal_sessions (machine_id, issued_at);
+
+CREATE INDEX machine_tool_calls_machine_time ON machine_tool_calls (machine_id, created_at);
+
+CREATE INDEX machine_tool_calls_target ON machine_tool_calls (target_id, target_machine_id);
+
+CREATE INDEX machines_workspace_active ON machines (workspace_id, removed_at, created_at);
+
+CREATE INDEX marketplace_authors_owner ON marketplace_authors (owner_user_id);
+
+CREATE INDEX marketplace_invitations_email_due
+  ON marketplace_invitations (email_next_attempt_at)
+  WHERE email_status IN ('pending', 'sending', 'retry', 'uncertain');
+
+CREATE INDEX marketplace_invitations_invitee
+  ON marketplace_invitations (invitee_email, status);
+
+CREATE UNIQUE INDEX marketplace_invitations_live
+  ON marketplace_invitations (marketplace_id, invitee_email)
+  WHERE status IN ('pending', 'accepted');
+
+CREATE INDEX marketplace_invitations_member
+  ON marketplace_invitations (invitee_user_id, status, marketplace_id)
+  WHERE invitee_user_id IS NOT NULL;
+
+CREATE UNIQUE INDEX marketplace_skill_reports_open_per_reporter
+  ON marketplace_skill_reports (reporter_user_id, skill_definition_id)
+  WHERE status = 'open';
+
+CREATE INDEX marketplace_skill_reports_queue
+  ON marketplace_skill_reports (status, created_at);
+
 CREATE INDEX marketplace_skill_versions_current
   ON marketplace_skill_versions (skill_definition_id, status, version_ordinal DESC);
 
+CREATE UNIQUE INDEX marketplace_skill_versions_publish_operation
+  ON marketplace_skill_versions (published_by_user_id, publish_operation_id)
+  WHERE publish_operation_id IS NOT NULL;
+
+CREATE INDEX marketplace_skill_versions_publisher
+  ON marketplace_skill_versions (published_by_user_id, published_at)
+  WHERE published_by_user_id IS NOT NULL;
+
+CREATE INDEX marketplace_template_definitions_catalog
+  ON marketplace_template_definitions (marketplace_id, status, kind, updated_at DESC);
+
+CREATE INDEX marketplace_template_definitions_publisher
+  ON marketplace_template_definitions (publisher_namespace, trust_class);
+
+CREATE UNIQUE INDEX marketplace_template_reports_open_per_reporter
+  ON marketplace_template_reports (reporter_user_id, template_definition_id)
+  WHERE status = 'open';
+
+CREATE INDEX marketplace_template_reports_queue
+  ON marketplace_template_reports (status, created_at);
+
+CREATE UNIQUE INDEX marketplace_template_versions_publish_operation
+  ON marketplace_template_versions (published_by_user_id, publish_operation_id);
+
+CREATE INDEX marketplace_template_versions_publisher
+  ON marketplace_template_versions (published_by_user_id, published_at);
+
+CREATE INDEX member_pinned_agents_by_position
+  ON member_pinned_agents (owner_id, user_id, position);
+
+CREATE INDEX memory_edges_identity
+  ON memory_edges (owner_id, agent_id, relation)
+  WHERE relation IN ('sameAs', 'contradicts');
+
+CREATE INDEX memory_edges_target ON memory_edges (owner_id, agent_id, to_kind, to_id);
+
 CREATE INDEX memory_mutation_proposals_owner_status
   ON memory_mutation_proposals (owner_id, status, created_at DESC);
+
+CREATE INDEX memory_nodes_active_agent_recent
+  ON memory_nodes (owner_id, scope_kind, scope_id, updated_at DESC, memory_id)
+  WHERE status = 'active';
+
+CREATE INDEX memory_nodes_agent_kind
+  ON memory_nodes (owner_id, scope_id, kind, status, updated_at DESC);
+
+CREATE INDEX memory_nodes_legacy_unprocessed
+  ON memory_nodes (owner_id, scope_id, created_at)
+  WHERE kind = 'legacy-note' AND dream_processed_at IS NULL AND status = 'active';
+
+CREATE INDEX memory_nodes_owner_updated ON memory_nodes (owner_id, updated_at DESC);
+
+CREATE INDEX memory_nodes_source_key
+  ON memory_nodes (owner_id, source_key)
+  WHERE source_key IS NOT NULL;
 
 CREATE INDEX memory_records_active_agent_recent
   ON memory_records (owner_id, scope_kind, scope_id, updated_at DESC, memory_id)
@@ -4374,6 +6788,8 @@ CREATE INDEX option_a_release_request_samples_by_window
     release_id, worker_version_id, observed_at, duration_millis
   );
 
+CREATE INDEX owner_pinned_agents_by_position ON owner_pinned_agents (owner_id, position);
+
 CREATE INDEX owner_workspace_file_message_intents_recovery
   ON owner_workspace_file_message_intents (status, updated_at, client_operation_id)
   WHERE status = 'pending';
@@ -4394,6 +6810,21 @@ CREATE INDEX plugin_approvals_turn_reuse
 CREATE INDEX plugin_auth_setup_attempts_activation
   ON plugin_auth_setup_attempts (activation_id, state, created_at);
 
+CREATE INDEX plugin_behavior_source_items_due
+  ON plugin_behavior_source_items (status, next_attempt_at);
+
+CREATE INDEX plugin_behavior_source_registrations_account
+  ON plugin_behavior_source_registrations (adapter, external_account, status);
+
+CREATE INDEX plugin_behavior_source_registrations_due
+  ON plugin_behavior_source_registrations (status, kind, next_poll_at);
+
+CREATE INDEX plugin_behavior_source_registrations_workspace
+  ON plugin_behavior_source_registrations (workspace_id, plugin_definition_id, status);
+
+CREATE INDEX plugin_call_failures_open_by_tool
+  ON plugin_call_failures(connection_id, tool_id, status, recorded_at);
+
 CREATE INDEX plugin_connection_monitoring_outbox_due
   ON plugin_connection_monitoring_outbox(status, next_attempt_at, connection_id);
 
@@ -4403,11 +6834,23 @@ CREATE INDEX plugin_connection_monitoring_workspace
 CREATE INDEX plugin_connections_activation_status
   ON plugin_connections (activation_id, status, created_at);
 
+CREATE INDEX plugin_connections_owner_status
+  ON plugin_connections (owner_user_id, status, activation_id);
+
 CREATE INDEX plugin_device_oauth_attempts_due
   ON plugin_device_oauth_attempts (next_poll_at, last_outcome);
 
 CREATE INDEX plugin_event_outbox_pending
   ON plugin_event_outbox (delivered_at, sequence);
+
+CREATE INDEX plugin_follow_up_monitors_by_connection
+  ON plugin_follow_up_monitors(connection_id, status);
+
+CREATE INDEX plugin_follow_up_monitors_by_invocation
+  ON plugin_follow_up_monitors(write_invocation_id);
+
+CREATE INDEX plugin_follow_up_monitors_due
+  ON plugin_follow_up_monitors(status, next_check_at);
 
 CREATE INDEX plugin_gmail_mailbox_push_sources ON plugin_gmail_mailboxes(watch_project_digest,mailbox_address,expires_at,connection_id);
 
@@ -4425,6 +6868,25 @@ ON plugin_invocation_attempts(code_sandbox_id, code_sandbox_generation);
 CREATE UNIQUE INDEX plugin_invocations_logical_operation
   ON plugin_invocations (workspace_id, agent_id, conversation_id, logical_operation_id)
   WHERE logical_operation_id IS NOT NULL;
+
+CREATE INDEX plugin_machine_approvals_session
+  ON plugin_machine_approvals (session_id, status, created_at);
+
+CREATE INDEX plugin_machine_approvals_turn
+  ON plugin_machine_approvals (session_id, turn_id, status);
+
+CREATE INDEX plugin_machine_connection_access_connection
+  ON plugin_machine_connection_access (connection_id, machine_id);
+
+CREATE INDEX plugin_machine_tool_audit_history
+  ON plugin_machine_tool_audit (tool_call_id, recorded_at);
+
+CREATE INDEX plugin_machine_tool_calls_history
+  ON plugin_machine_tool_calls (machine_id, created_at, tool_call_id);
+
+CREATE INDEX plugin_marketplaces_owner
+  ON plugin_marketplaces (owner_user_id, status)
+  WHERE owner_user_id IS NOT NULL;
 
 CREATE INDEX plugin_normalized_event_expiry ON plugin_normalized_events(expires_at,event_id) WHERE payload_json IS NOT NULL;
 
@@ -4473,6 +6935,12 @@ CREATE INDEX plugin_service_tool_bindings_source ON plugin_service_tool_bindings
 
 CREATE INDEX plugin_service_tool_calls_history ON plugin_service_tool_calls(service_id,created_at,tool_call_id);
 
+CREATE INDEX plugin_tool_calls_connection_created ON plugin_tool_calls (connection_id, created_at);
+
+CREATE UNIQUE INDEX plugin_user_event_outbox_pending_usage
+  ON plugin_user_event_outbox (workspace_id, user_id)
+  WHERE change_kind = 'usage';
+
 CREATE INDEX plugin_user_event_outbox_sequence
   ON plugin_user_event_outbox (sequence);
 
@@ -4503,6 +6971,11 @@ CREATE INDEX portal_resource_navigation ON portal_resource_bindings(portal_id, r
 
 CREATE INDEX portals_owner ON portals(workspace_id, owner_user_id, status, created_at);
 
+CREATE INDEX proactive_action_receipts_conversation
+  ON proactive_action_receipts (owner_id, conversation_id, created_at);
+
+CREATE INDEX proactive_pauses_active ON proactive_pauses (workspace_id, resumed_at, until_at);
+
 CREATE INDEX provider_registrations_oauth_authority
   ON provider_registrations
     (oauth_provider_definition_digest, oauth_provider_definition_revision,
@@ -4510,6 +6983,17 @@ CREATE INDEX provider_registrations_oauth_authority
 
 CREATE INDEX push_subscriptions_user_status
   ON push_subscriptions (user_id, status, subscription_id);
+
+CREATE INDEX resource_access_grants_grantee
+  ON resource_access_grants (workspace_id, grantee_kind, grantee_id, kind);
+
+CREATE INDEX resource_access_owner
+  ON resource_access (workspace_id, owner_user_id, kind, level);
+
+CREATE INDEX resource_ancestors_by_ancestor
+  ON resource_ancestors (workspace_id, ancestor_kind, ancestor_id);
+
+CREATE INDEX resource_edges_by_parent ON resource_edges (workspace_id, parent_kind, parent_id, via);
 
 CREATE UNIQUE INDEX result_finalization_owner_turn
   ON result_only_finalization_calls (workspace_id, owner_turn, agent_id)
@@ -4521,6 +7005,21 @@ CREATE INDEX result_only_finalization_recovery
 CREATE INDEX retrieval_embedding_jobs_pending
   ON retrieval_embedding_jobs (status, next_attempt_at, entity_kind, entity_id);
 
+CREATE INDEX router_ledger_operations_customer
+  ON router_ledger_operations(external_customer_id, recorded_at);
+
+CREATE INDEX router_ledger_operations_unsettled
+  ON router_ledger_operations(status, recorded_at) WHERE status = 'recorded' AND mode = 'enforce';
+
+CREATE INDEX router_ledger_operations_workspace_activity
+  ON router_ledger_operations(workspace_id, activity_kind, activity_id);
+
+CREATE INDEX router_ledger_operations_workspace_agent
+  ON router_ledger_operations(workspace_id, agent_id, recorded_at);
+
+CREATE INDEX router_ledger_operations_workspace_time
+  ON router_ledger_operations(workspace_id, recorded_at);
+
 CREATE INDEX "session_userId_idx" ON "session" ("userId");
 
 CREATE INDEX site_authoring_editor ON site_authoring_sessions(editor_workspace_id, editor_agent_id, editor_work_id);
@@ -4529,9 +7028,21 @@ CREATE INDEX site_capture_claim_reference ON site_capture_canonical_claims(home_
 
 CREATE UNIQUE INDEX site_capture_original_operation ON site_capture_abandonments(workspace_id, site_id, client_operation_id);
 
+CREATE INDEX site_data_refreshes_due ON site_data_refreshes(due_at, site_id);
+
+CREATE INDEX site_data_sources_source ON site_data_sources(source_kind, source_id, site_id);
+
 CREATE INDEX site_delivery_tickets_expiry ON site_delivery_tickets(expires_at);
 
 CREATE INDEX site_designs_workspace ON site_designs (workspace_id);
+
+CREATE UNIQUE INDEX site_exposures_active_name ON site_exposures(site_id, name) WHERE revoked_at IS NULL;
+
+CREATE INDEX site_exposures_resource ON site_exposures(kind, resource_id) WHERE revoked_at IS NULL;
+
+CREATE INDEX site_hostname_releases_hostname ON site_hostname_releases(hostname, released_at);
+
+CREATE INDEX site_hostnames_site ON site_hostnames(site_id);
 
 CREATE INDEX site_revisions_capture_reference ON site_revisions(workspace_id, site_id, json_extract(revision_json, '$.source.captureId'));
 
@@ -4541,15 +7052,48 @@ CREATE INDEX site_storage_workspace ON site_storage_objects(workspace_id, status
 
 CREATE INDEX site_view_tokens_expiry ON site_view_tokens(expires_at);
 
+CREATE INDEX social_accounts_provider ON social_accounts(platform, provider_account_id);
+
 CREATE INDEX social_accounts_workspace ON social_accounts(workspace_id, account_id);
+
+CREATE INDEX social_activity_log ON social_activity(workspace_id, requested_at DESC, action_id);
+
+CREATE INDEX social_comment_syncs_due ON social_comment_syncs(synced_at);
+
+CREATE INDEX social_comments_inbox ON social_comments(workspace_id, from_account, status, published_at DESC, comment_id);
+
+CREATE INDEX social_comments_thread ON social_comments(account_id, provider_parent_id);
+
+CREATE INDEX social_follower_snapshots_day ON social_follower_snapshots(day);
 
 CREATE INDEX social_oauth_expiry ON social_oauth_attempts(expires_at);
 
+CREATE INDEX social_oauth_grants_user ON social_oauth_grants(user_id, revoked_at);
+
+CREATE INDEX social_oauth_requests_expiry ON social_oauth_requests(expires_at);
+
+CREATE INDEX social_oauth_tokens_grant ON social_oauth_tokens(grant_id, kind);
+
+CREATE INDEX social_post_schedules_due ON social_post_schedules(state, publish_at);
+
 CREATE INDEX social_posts_history ON social_posts(workspace_id, created_at DESC, post_id);
+
+CREATE INDEX social_publish_checks_due ON social_publish_checks(next_check_at);
+
+CREATE INDEX social_workspace_invitations_email ON social_workspace_invitations(email, status);
+
+CREATE UNIQUE INDEX social_workspace_invitations_pending
+  ON social_workspace_invitations(social_workspace_id, email) WHERE status = 'pending';
+
+CREATE INDEX social_workspace_members_user ON social_workspace_members(user_id, status);
 
 CREATE INDEX success_billing_absorbed_snapshot
   ON success_billing_operations(operation_id, admitted_at)
   WHERE state = 'absorbed';
+
+CREATE INDEX success_billing_customer_unsettled
+  ON success_billing_operations(external_customer_id, feature_key, admitted_at)
+  WHERE state IN ('admitted', 'debit-pending');
 
 CREATE INDEX success_billing_pending_debits ON success_billing_operations(updated_at, operation_id)
   WHERE state = 'debit-pending';
@@ -4560,6 +7104,29 @@ CREATE INDEX success_billing_unfinished_snapshot
 
 CREATE INDEX success_inference_rating_recovery
   ON success_inference_rating (billing_recorded_at, last_checked_at, admitted_at, operation_id);
+
+CREATE INDEX team_conversation_humans_user
+  ON team_conversation_humans (workspace_id, user_id, status, conversation_id);
+
+CREATE INDEX team_member_removal_closures_due
+  ON team_member_removal_closures (status, next_attempt_at)
+  WHERE status = 'pending';
+
+CREATE INDEX team_workspace_invitations_email
+  ON team_workspace_invitations (email, status, workspace_id);
+
+CREATE UNIQUE INDEX team_workspace_invitations_pending
+  ON team_workspace_invitations (workspace_id, email)
+  WHERE status = 'pending';
+
+CREATE UNIQUE INDEX team_workspace_members_single_owner
+  ON team_workspace_members (workspace_id)
+  WHERE role = 'owner' AND status = 'active';
+
+CREATE INDEX team_workspace_members_user
+  ON team_workspace_members (user_id, status, workspace_id);
+
+CREATE UNIQUE INDEX team_workspaces_slug ON team_workspaces (slug) WHERE slug IS NOT NULL;
 
 CREATE UNIQUE INDEX tracker_records_creation_operation
   ON tracker_records (tracker_id, client_operation_id);
@@ -4572,9 +7139,21 @@ CREATE INDEX tracker_records_owner ON tracker_records (owner_id, tracker_id);
 
 CREATE UNIQUE INDEX trackers_owner_slug ON trackers (owner_id, slug);
 
+CREATE INDEX vault_variable_reveals_entry
+  ON vault_variable_reveals (workspace_id, secret_id, revealed_at);
+
 CREATE INDEX "verification_identifier_idx" ON "verification" ("identifier");
 
 CREATE INDEX wasm_computer_output_exports_file ON wasm_computer_output_exports(file_id);
+
+CREATE INDEX watch_assignment_repair_queue_due ON watch_assignment_repair_queue (next_attempt_at);
+
+CREATE INDEX watch_plan_posts_by_date ON watch_plan_posts (local_date);
+
+CREATE INDEX watch_profile_queue_due ON watch_profile_queue (next_attempt_at);
+
+CREATE INDEX watch_suggestion_activations_due
+  ON watch_suggestion_activations (next_attempt_at) WHERE finished_at IS NULL;
 
 CREATE INDEX web_search_operations_owner_attempts
   ON web_search_operations (workspace_id, admitted_at, state, operation_id);
@@ -4621,7 +7200,19 @@ CREATE INDEX workspace_conversation_kinds_workspace_kind
 CREATE INDEX workspace_conversations_workspace
   ON workspace_conversations (workspace_id, conversation_id);
 
+CREATE UNIQUE INDEX workspace_dashboards_active_slug
+  ON workspace_dashboards(workspace_id, slug) WHERE archived_at IS NULL;
+
+CREATE UNIQUE INDEX workspace_dashboards_source_tracker
+  ON workspace_dashboards(source_tracker_id) WHERE source_tracker_id IS NOT NULL;
+
+CREATE INDEX workspace_dashboards_workspace
+  ON workspace_dashboards(workspace_id, archived_at, updated_at);
+
 CREATE INDEX workspace_databases_workspace ON workspace_databases(workspace_id, archived_at, database_id);
+
+CREATE INDEX workspace_documents_library
+  ON workspace_documents(workspace_id, status, updated_at DESC, document_id);
 
 CREATE INDEX workspace_file_folder_entries_folder
   ON workspace_file_folder_entries (workspace_id, folder_id);
@@ -4678,19 +7269,34 @@ CREATE INDEX workspace_file_text_backfill_ready
 
 CREATE INDEX workspace_file_text_chunks_scope ON workspace_file_text_chunks(scope_key, byte_offset);
 
+CREATE INDEX workspace_file_tombstones_unpurged
+  ON workspace_file_tombstones (deleted_at) WHERE purged_at IS NULL;
+
 CREATE INDEX workspace_file_user_event_outbox_sequence
   ON workspace_file_user_event_outbox (sequence);
 
 CREATE INDEX workspace_files_browse_name
   ON workspace_files (workspace_id, display_name_key, file_id);
 
+CREATE INDEX workspace_files_machine_creator
+  ON workspace_files(workspace_id, created_by_machine_id, file_id)
+  WHERE created_by_machine_id IS NOT NULL;
+
+CREATE INDEX workspace_files_machine_session
+  ON workspace_files (machine_session_id) WHERE machine_session_id IS NOT NULL;
+
 CREATE INDEX workspace_files_operational_projection
 ON workspace_files(workspace_id, source_provenance, status);
 
 CREATE INDEX workspace_files_service_creator ON workspace_files(workspace_id, created_by_service_id, file_id) WHERE created_by_service_id IS NOT NULL;
 
+CREATE INDEX workspace_files_temporary_expiry
+  ON workspace_files (temporary_expires_at) WHERE temporary_expires_at IS NOT NULL;
+
 CREATE INDEX workspace_files_workspace_status
   ON workspace_files (workspace_id, status, created_at, file_id);
+
+CREATE INDEX workspace_former_slugs_workspace ON workspace_former_slugs (workspace_id, retired_at);
 
 CREATE INDEX workspace_forms_library ON workspace_forms(workspace_id, status, form_id);
 
@@ -4703,9 +7309,16 @@ CREATE INDEX workspace_message_search_scope
 CREATE INDEX workspace_message_search_sessions_expiry
   ON workspace_message_search_sessions (expires_at);
 
-CREATE UNIQUE INDEX workspace_secrets_active_name
+CREATE INDEX workspace_observation_erasures_queue
+  ON workspace_observation_erasures (erasure_id);
+
+CREATE UNIQUE INDEX workspace_secrets_active_personal_name
+  ON workspace_secrets (workspace_id, owner_user_id, environment_name)
+  WHERE revoked_at IS NULL AND visibility = 'personal';
+
+CREATE UNIQUE INDEX workspace_secrets_active_shared_name
   ON workspace_secrets (workspace_id, environment_name)
-  WHERE revoked_at IS NULL;
+  WHERE revoked_at IS NULL AND visibility = 'workspace';
 
 CREATE INDEX workspace_secrets_workspace
   ON workspace_secrets (workspace_id, revoked_at, environment_name);
@@ -4714,9 +7327,35 @@ CREATE INDEX workspace_service_agent_tools ON workspace_service_tool_grants(agen
 
 CREATE INDEX workspace_service_current_capabilities ON workspace_service_capability_grants(service_id, revision_id, kind, target_id, operation) WHERE revoked_at IS NULL;
 
+CREATE UNIQUE INDEX workspace_service_flow_draft_names
+  ON workspace_service_flow_drafts(workspace_id, name) WHERE archived_at IS NULL;
+
+CREATE INDEX workspace_service_flow_drafts_workspace
+  ON workspace_service_flow_drafts(workspace_id, updated_at DESC);
+
+CREATE INDEX workspace_service_flow_runs_service
+  ON workspace_service_flow_runs(workspace_id, service_id, started_at DESC);
+
+CREATE INDEX workspace_service_flow_runs_state
+  ON workspace_service_flow_runs(workspace_id, state, started_at DESC);
+
+CREATE INDEX workspace_service_flow_runs_workspace
+  ON workspace_service_flow_runs(workspace_id, started_at DESC);
+
+CREATE INDEX workspace_service_inbox_reminders
+  ON workspace_service_inbox_items(state, created_at) WHERE state = 'waiting' AND reminded_at IS NULL;
+
+CREATE INDEX workspace_service_inbox_run ON workspace_service_inbox_items(run_id, step_key);
+
+CREATE INDEX workspace_service_inbox_waiting
+  ON workspace_service_inbox_items(workspace_id, state, created_at DESC);
+
 CREATE INDEX workspace_service_ingress_diagnostics_window ON workspace_service_ingress_diagnostics(workspace_id,service_id,created_at DESC,diagnostic_id DESC);
 
 CREATE INDEX workspace_service_ingress_secret_scope ON workspace_service_ingress_secrets(service_id, revoked_at);
+
+CREATE INDEX workspace_service_trigger_targets
+  ON workspace_service_trigger_subscriptions(kind, target_id);
 
 CREATE UNIQUE INDEX workspace_services_active_name ON workspace_services(workspace_id, name) WHERE status = 'active';
 
@@ -4726,7 +7365,14 @@ CREATE INDEX workspace_sites_directory ON workspace_sites(workspace_id, status, 
 
 CREATE UNIQUE INDEX workspace_sites_scoped_identity ON workspace_sites(workspace_id, site_id);
 
+CREATE INDEX workspace_sites_unpurged
+  ON workspace_sites (deleted_at) WHERE status = 'deleted' AND purged_at IS NULL;
+
 CREATE INDEX workspace_skills_library ON workspace_skills (workspace_id, deleted_at, updated_at DESC, skill_id DESC);
+
+CREATE INDEX workspace_skills_marketplace_installs
+  ON workspace_skills (origin_skill_version_id, workspace_id)
+  WHERE deleted_at IS NULL AND origin_skill_version_id IS NOT NULL;
 
 CREATE INDEX workspace_skills_marketplace_origin
   ON workspace_skills (workspace_id, origin_skill_version_id)
@@ -4735,11 +7381,86 @@ CREATE INDEX workspace_skills_marketplace_origin
 CREATE UNIQUE INDEX workspace_skills_workspace_identity
   ON workspace_skills (workspace_id, skill_id);
 
+CREATE UNIQUE INDEX workspace_templates_installed_once
+  ON workspace_templates (workspace_id, installed_definition_id)
+  WHERE installed_definition_id IS NOT NULL AND status = 'active';
+
+CREATE INDEX workspace_templates_installs
+  ON workspace_templates (installed_definition_id, workspace_id)
+  WHERE installed_definition_id IS NOT NULL AND status = 'active';
+
+CREATE INDEX workspace_templates_library
+  ON workspace_templates (workspace_id, status, kind, updated_at DESC);
+
+CREATE UNIQUE INDEX x_connections_active_x_user
+  ON x_connections (x_user_id)
+  WHERE status = 'active';
+
+CREATE INDEX x_mentions_pending ON x_mentions (status, lease_until, received_at);
+
+CREATE INDEX x_post_cache_cached_at ON x_post_cache (cached_at);
+
+CREATE INDEX x_post_cache_reply_parent ON x_post_cache (in_reply_to_post_id);
+
+CREATE VIEW plugin_connection_predecessor AS
+SELECT c.connection_id, (
+  SELECT p.connection_id FROM plugin_connections p
+  WHERE p.activation_id = c.activation_id
+    AND p.provider_account_subject = c.provider_account_subject
+    AND p.connection_id <> c.connection_id AND p.created_at <= c.created_at
+  ORDER BY p.created_at DESC, p.connection_id DESC
+  LIMIT 1
+) AS predecessor_id
+FROM plugin_connections c;
+
+CREATE VIEW plugin_connection_starting_choice AS
+SELECT c.connection_id, s.kind, s.copy_from_connection_id
+FROM plugin_connections c
+JOIN plugin_connection_starting_access s ON s.activation_id = c.activation_id
+WHERE s.client_operation_id = c.client_operation_id
+  OR EXISTS (
+    SELECT 1 FROM plugin_oauth_attempts o
+    WHERE o.oauth_attempt_id = c.client_operation_id
+      AND o.user_id = s.user_id AND o.client_operation_id = s.client_operation_id)
+  OR EXISTS (
+    SELECT 1 FROM plugin_auth_setup_attempts a
+    WHERE a.setup_attempt_id = c.client_operation_id
+      AND a.user_id = s.user_id AND a.client_operation_id = s.client_operation_id);
+
 CREATE VIEW success_billing_feature_metrics AS
 SELECT operation_id, kind, feature_key, usage_unit, state, absorption_reason,
        actual_units, actual_charge, customer_charge, merchant_absorbed, outcome_json,
        provider_cost_json, cost_resolution, admitted_at, completed_at
 FROM success_billing_operations;
+
+CREATE TRIGGER account_study_drop_on_disconnect
+AFTER UPDATE OF status ON plugin_connections
+WHEN new.status = 'disconnected' AND old.status <> 'disconnected'
+BEGIN
+  DELETE FROM account_study_queue WHERE connection_id = new.connection_id;
+END;
+
+CREATE TRIGGER account_study_on_connection_ready_insert
+AFTER INSERT ON plugin_connections
+WHEN new.status = 'ready'
+BEGIN
+  INSERT INTO account_study_queue (connection_id, workspace_id, queued_at, attempts, next_attempt_at)
+  SELECT new.connection_id, a.workspace_id, CAST(strftime('%s', 'now') AS INTEGER) * 1000, 0,
+    CAST(strftime('%s', 'now') AS INTEGER) * 1000
+  FROM workspace_plugin_activations a WHERE a.activation_id = new.activation_id
+  ON CONFLICT (connection_id) DO NOTHING;
+END;
+
+CREATE TRIGGER account_study_on_connection_ready_update
+AFTER UPDATE OF status ON plugin_connections
+WHEN new.status = 'ready' AND old.status <> 'ready'
+BEGIN
+  INSERT INTO account_study_queue (connection_id, workspace_id, queued_at, attempts, next_attempt_at)
+  SELECT new.connection_id, a.workspace_id, CAST(strftime('%s', 'now') AS INTEGER) * 1000, 0,
+    CAST(strftime('%s', 'now') AS INTEGER) * 1000
+  FROM workspace_plugin_activations a WHERE a.activation_id = new.activation_id
+  ON CONFLICT (connection_id) DO NOTHING;
+END;
 
 CREATE TRIGGER agent_agent_direct_authorization_before_insert
 BEFORE INSERT ON agent_agent_direct_conversations
@@ -4760,11 +7481,42 @@ BEGIN
   SELECT RAISE(ABORT, 'Agent-Agent direct conversation is outside its authorized Workspace');
 END;
 
+CREATE TRIGGER agent_plugin_grants_authority_delete
+AFTER DELETE ON agent_plugin_grants
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision) VALUES (OLD.workspace_id, 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
+CREATE TRIGGER agent_plugin_grants_authority_insert
+AFTER INSERT ON agent_plugin_grants
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision) VALUES (NEW.workspace_id, 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
+CREATE TRIGGER agent_plugin_grants_authority_update
+AFTER UPDATE OF status, revision, workspace_id, agent_id, connection_id ON agent_plugin_grants
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision) VALUES (OLD.workspace_id, 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+  INSERT INTO workspace_authority_revisions (workspace_id, revision) VALUES (NEW.workspace_id, 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
 CREATE TRIGGER agent_profile_workspace_after_insert
 AFTER INSERT ON agent_profiles
 BEGIN
   INSERT INTO workspace_agents (agent_id, workspace_id)
   VALUES (new.agent_id, new.owner_id);
+END;
+
+CREATE TRIGGER agent_profiles_authority_update
+AFTER UPDATE OF status, owner_id, version ON agent_profiles
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision)
+  SELECT workspace_id, 1 FROM workspace_agents WHERE agent_id = NEW.agent_id
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
 END;
 
 CREATE TRIGGER agent_question_turn_recovery_after_insert
@@ -4907,6 +7659,30 @@ BEGIN
   WHERE conversation_id = new.conversation_id AND status = 'active';
 END;
 
+CREATE TRIGGER conversation_agent_projections_authority_delete
+AFTER DELETE ON conversation_agent_projections
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision)
+  SELECT workspace_id, 1 FROM workspace_conversations WHERE conversation_id = OLD.conversation_id
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
+CREATE TRIGGER conversation_agent_projections_authority_insert
+AFTER INSERT ON conversation_agent_projections
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision)
+  SELECT workspace_id, 1 FROM workspace_conversations WHERE conversation_id = NEW.conversation_id
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
+CREATE TRIGGER conversation_agent_projections_authority_update
+AFTER UPDATE ON conversation_agent_projections
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision)
+  SELECT workspace_id, 1 FROM workspace_conversations WHERE conversation_id = NEW.conversation_id
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
 CREATE TRIGGER conversation_human_agent_direct_after_soft_delete
 AFTER UPDATE OF status ON conversation_projections
 WHEN new.status = 'soft-deleted' AND old.status <> 'soft-deleted'
@@ -4945,7 +7721,14 @@ BEGIN
   SELECT
     c.conversation_id,
     wc.workspace_id,
-    c.owner_id,
+    COALESCE(
+      (
+        SELECT h.user_id FROM team_conversation_humans h
+        WHERE h.conversation_id = c.conversation_id AND h.status = 'active'
+        LIMIT 1
+      ),
+      c.owner_id
+    ),
     new.agent_id,
     'active'
   FROM conversation_projections c
@@ -4997,6 +7780,52 @@ BEGIN
   VALUES (new.conversation_id, new.owner_id);
 END;
 
+CREATE TRIGGER conversation_projections_authority_update
+AFTER UPDATE OF status, owner_id ON conversation_projections
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision)
+  SELECT workspace_id, 1 FROM workspace_conversations WHERE conversation_id = NEW.conversation_id
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
+CREATE TRIGGER database_records_index_delete
+AFTER DELETE ON database_records
+BEGIN
+  DELETE FROM database_record_values
+  WHERE database_id = old.database_id
+    AND record_id = old.record_id
+    AND property IN (
+      SELECT property FROM database_indexed_properties WHERE database_id = old.database_id
+    );
+END;
+
+CREATE TRIGGER database_records_index_insert
+AFTER INSERT ON database_records
+WHEN new.archived_at IS NULL
+BEGIN
+  INSERT OR REPLACE INTO database_record_values (database_id, property, record_id, value)
+  SELECT new.database_id, p.property, new.record_id,
+    json_extract(new.record_json, '$.values.' || p.property)
+  FROM database_indexed_properties p
+  WHERE p.database_id = new.database_id;
+END;
+
+CREATE TRIGGER database_records_index_update
+AFTER UPDATE OF record_json, archived_at ON database_records
+BEGIN
+  DELETE FROM database_record_values
+  WHERE database_id = old.database_id
+    AND record_id = old.record_id
+    AND property IN (
+      SELECT property FROM database_indexed_properties WHERE database_id = old.database_id
+    );
+  INSERT OR REPLACE INTO database_record_values (database_id, property, record_id, value)
+  SELECT new.database_id, p.property, new.record_id,
+    json_extract(new.record_json, '$.values.' || p.property)
+  FROM database_indexed_properties p
+  WHERE p.database_id = new.database_id AND new.archived_at IS NULL;
+END;
+
 CREATE TRIGGER form_submission_original_immutable
 BEFORE UPDATE OF original_json ON form_submissions
 WHEN OLD.original_json IS NOT NEW.original_json
@@ -5032,6 +7861,111 @@ BEGIN
   SELECT RAISE(ABORT, 'inference runtime policy publication is immutable');
 END;
 
+CREATE TRIGGER machine_session_bytes_after_delete
+AFTER DELETE ON machine_sessions
+BEGIN
+  UPDATE workspace_file_usage SET accepted_bytes = MAX(0, accepted_bytes - old.counted_bytes)
+  WHERE workspace_id = old.workspace_id;
+END;
+
+CREATE TRIGGER machine_session_bytes_after_insert
+AFTER INSERT ON machine_sessions
+WHEN new.counted_bytes > 0
+BEGIN
+  UPDATE workspace_file_usage SET accepted_bytes = accepted_bytes + new.counted_bytes, updated_at = new.last_activity_at
+  WHERE workspace_id = new.workspace_id;
+END;
+
+CREATE TRIGGER machine_session_bytes_after_update
+AFTER UPDATE OF counted_bytes ON machine_sessions
+WHEN new.counted_bytes <> old.counted_bytes
+BEGIN
+  UPDATE workspace_file_usage
+  SET accepted_bytes = MAX(0, accepted_bytes + new.counted_bytes - old.counted_bytes), updated_at = new.last_activity_at
+  WHERE workspace_id = new.workspace_id;
+END;
+
+CREATE TRIGGER machine_session_participants_after_session_delete
+AFTER DELETE ON machine_sessions
+BEGIN
+  DELETE FROM machine_session_participants WHERE session_id = old.session_id;
+END;
+
+CREATE TRIGGER marketplace_authors_curated_namespace_reserved
+BEFORE INSERT ON marketplace_authors
+WHEN EXISTS (
+  SELECT 1 FROM marketplace_skill_definitions
+  WHERE publisher_namespace = new.handle AND trust_class = 'supernala-curated'
+)
+BEGIN
+  SELECT RAISE(ABORT, 'marketplace author handle is reserved');
+END;
+
+CREATE TRIGGER marketplace_authors_identity_immutable
+BEFORE UPDATE OF handle, owner_user_id ON marketplace_authors
+WHEN old.handle <> new.handle OR old.owner_user_id <> new.owner_user_id
+BEGIN
+  SELECT RAISE(ABORT, 'marketplace author handles are permanent');
+END;
+
+CREATE TRIGGER marketplace_authors_no_delete
+BEFORE DELETE ON marketplace_authors
+BEGIN
+  SELECT RAISE(ABORT, 'marketplace authors are retained');
+END;
+
+CREATE TRIGGER marketplace_moderation_actions_append_only
+BEFORE UPDATE ON marketplace_moderation_actions
+BEGIN
+  SELECT RAISE(ABORT, 'marketplace moderation actions are append-only');
+END;
+
+CREATE TRIGGER marketplace_moderation_actions_no_delete
+BEFORE DELETE ON marketplace_moderation_actions
+BEGIN
+  SELECT RAISE(ABORT, 'marketplace moderation actions are retained');
+END;
+
+CREATE TRIGGER marketplace_skill_definitions_private_owner
+BEFORE INSERT ON marketplace_skill_definitions
+WHEN EXISTS (
+  SELECT 1 FROM plugin_marketplaces m
+  WHERE m.marketplace_id = new.marketplace_id AND m.visibility = 'private'
+    AND (
+      new.trust_class <> 'community'
+      OR NOT EXISTS (
+        SELECT 1 FROM marketplace_authors a
+        WHERE a.handle = new.publisher_namespace AND a.owner_user_id = m.owner_user_id
+      )
+    )
+)
+BEGIN
+  SELECT RAISE(ABORT, 'only the owner publishes into a private marketplace');
+END;
+
+CREATE TRIGGER marketplace_skill_definitions_trust_immutable
+BEFORE UPDATE OF trust_class, publisher_namespace ON marketplace_skill_definitions
+WHEN old.trust_class <> new.trust_class OR old.publisher_namespace <> new.publisher_namespace
+BEGIN
+  SELECT RAISE(ABORT, 'marketplace skill trust and namespace are permanent');
+END;
+
+CREATE TRIGGER marketplace_skill_definitions_trust_namespace
+BEFORE INSERT ON marketplace_skill_definitions
+WHEN (
+  new.trust_class = 'supernala-curated'
+  AND EXISTS (SELECT 1 FROM marketplace_authors WHERE handle = new.publisher_namespace)
+) OR (
+  new.trust_class = 'community'
+  AND NOT EXISTS (
+    SELECT 1 FROM marketplace_authors
+    WHERE handle = new.publisher_namespace AND status = 'active'
+  )
+)
+BEGIN
+  SELECT RAISE(ABORT, 'marketplace skill namespace does not match its trust class');
+END;
+
 CREATE TRIGGER marketplace_skill_versions_content_immutable
 BEFORE UPDATE ON marketplace_skill_versions
 WHEN NOT (
@@ -5051,6 +7985,11 @@ WHEN NOT (
   AND old.source_json = new.source_json
   AND old.release_digest = new.release_digest
   AND old.published_at = new.published_at
+  AND old.published_by_user_id IS new.published_by_user_id
+  AND old.publish_operation_id IS new.publish_operation_id
+  AND old.source_workspace_id IS new.source_workspace_id
+  AND old.source_workspace_skill_id IS new.source_workspace_skill_id
+  AND old.source_workspace_version IS new.source_workspace_version
 )
 BEGIN
   SELECT RAISE(ABORT, 'marketplace skill versions are immutable and can only be withdrawn');
@@ -5060,6 +7999,36 @@ CREATE TRIGGER marketplace_skill_versions_no_delete
 BEFORE DELETE ON marketplace_skill_versions
 BEGIN
   SELECT RAISE(ABORT, 'marketplace skill versions are retained');
+END;
+
+CREATE TRIGGER marketplace_template_versions_content_immutable
+BEFORE UPDATE ON marketplace_template_versions
+WHEN NOT (
+  old.status = 'published' AND new.status = 'withdrawn'
+  AND old.template_version_id = new.template_version_id
+  AND old.template_definition_id = new.template_definition_id
+  AND old.semantic_version = new.semantic_version
+  AND old.version_ordinal = new.version_ordinal
+  AND old.name = new.name
+  AND old.description = new.description
+  AND old.bundle_json = new.bundle_json
+  AND old.includes_data = new.includes_data
+  AND old.byte_size = new.byte_size
+  AND old.published_at = new.published_at
+  AND old.published_by_user_id = new.published_by_user_id
+  AND old.publish_operation_id = new.publish_operation_id
+  AND old.source_workspace_id = new.source_workspace_id
+  AND old.source_template_id = new.source_template_id
+  AND old.source_template_version = new.source_template_version
+)
+BEGIN
+  SELECT RAISE(ABORT, 'marketplace template versions are immutable and can only be withdrawn');
+END;
+
+CREATE TRIGGER marketplace_template_versions_no_delete
+BEFORE DELETE ON marketplace_template_versions
+BEGIN
+  SELECT RAISE(ABORT, 'marketplace template versions are retained');
 END;
 
 CREATE TRIGGER memory_embedding_job_insert
@@ -5091,9 +8060,182 @@ BEGIN
   WHERE new.status = 'active';
 END;
 
+CREATE TRIGGER memory_graph_revision_insert
+AFTER INSERT ON memory_nodes
+BEGIN
+  INSERT INTO memory_graph_revisions (owner_id, agent_id, revision)
+  VALUES (new.owner_id, new.scope_id, 1)
+  ON CONFLICT (owner_id, agent_id) DO UPDATE SET revision = revision + 1;
+END;
+
+CREATE TRIGGER memory_graph_revision_update
+AFTER UPDATE ON memory_nodes
+BEGIN
+  INSERT INTO memory_graph_revisions (owner_id, agent_id, revision)
+  VALUES (new.owner_id, new.scope_id, 1)
+  ON CONFLICT (owner_id, agent_id) DO UPDATE SET revision = revision + 1;
+END;
+
+CREATE TRIGGER memory_node_embedding_job_insert
+AFTER INSERT ON memory_nodes
+WHEN new.status = 'active' AND new.origin != 'import'
+BEGIN
+  INSERT OR IGNORE INTO retrieval_embedding_jobs
+    (entity_kind, entity_id, owner_id, scope_kind, scope_id, version, operation,
+     status, next_attempt_at)
+  VALUES
+    ('memory', new.memory_id, new.owner_id, new.scope_kind, new.scope_id,
+     new.version, 'upsert', 'pending', new.updated_at);
+END;
+
+CREATE TRIGGER memory_node_embedding_job_update
+AFTER UPDATE OF content, status, version ON memory_nodes
+BEGIN
+  INSERT OR IGNORE INTO retrieval_embedding_jobs
+    (entity_kind, entity_id, owner_id, scope_kind, scope_id, version, operation,
+     status, next_attempt_at)
+  VALUES
+    ('memory', old.memory_id, old.owner_id, old.scope_kind, old.scope_id,
+     old.version, 'delete', 'pending', new.updated_at);
+  INSERT OR IGNORE INTO retrieval_embedding_jobs
+    (entity_kind, entity_id, owner_id, scope_kind, scope_id, version, operation,
+     status, next_attempt_at)
+  SELECT 'memory', new.memory_id, new.owner_id, new.scope_kind, new.scope_id,
+         new.version, 'upsert', 'pending', new.updated_at
+  WHERE new.status = 'active';
+END;
+
+CREATE TRIGGER memory_node_scope_revision_insert
+AFTER INSERT ON memory_nodes
+WHEN new.origin NOT IN ('chat-observer', 'dream', 'plugin', 'import')
+BEGIN
+  INSERT INTO memory_scope_revisions
+    (owner_id, scope_kind, scope_id, content_revision, privacy_revision,
+     exclude_before_created_at)
+  VALUES
+    (new.owner_id, new.scope_kind, new.scope_id, 1,
+     IIF(new.status = 'retracted', 1, 0),
+     IIF(
+       new.source_message_id IS NULL AND new.status = 'retracted',
+       new.updated_at,
+       NULL
+     ))
+  ON CONFLICT (owner_id, scope_kind, scope_id) DO UPDATE SET
+    content_revision = content_revision + 1,
+    privacy_revision = privacy_revision + IIF(new.status = 'retracted', 1, 0),
+    exclude_before_created_at = IIF(
+      new.source_message_id IS NOT NULL OR new.status != 'retracted',
+      exclude_before_created_at,
+      IIF(
+        exclude_before_created_at IS NULL,
+        new.updated_at,
+        MAX(exclude_before_created_at, new.updated_at)
+      )
+    );
+END;
+
+CREATE TRIGGER memory_node_scope_revision_update
+AFTER UPDATE OF content, status, version ON memory_nodes
+BEGIN
+  INSERT INTO memory_scope_revisions
+    (owner_id, scope_kind, scope_id, content_revision, privacy_revision,
+     exclude_before_created_at)
+  VALUES
+    (new.owner_id, new.scope_kind, new.scope_id, 1,
+     IIF(old.status != 'retracted' AND new.status = 'retracted', 1, 0),
+     IIF(
+       new.source_message_id IS NULL AND
+         (old.content != new.content OR (old.status != 'retracted' AND new.status = 'retracted')),
+       new.updated_at,
+       NULL
+     ))
+  ON CONFLICT (owner_id, scope_kind, scope_id) DO UPDATE SET
+    content_revision = content_revision + 1,
+    privacy_revision = privacy_revision +
+      IIF(old.status != 'retracted' AND new.status = 'retracted', 1, 0),
+    exclude_before_created_at = IIF(
+      new.source_message_id IS NOT NULL OR
+        (old.content = new.content AND (old.status = 'retracted' OR new.status != 'retracted')),
+      exclude_before_created_at,
+      IIF(
+        exclude_before_created_at IS NULL,
+        new.updated_at,
+        MAX(exclude_before_created_at, new.updated_at)
+      )
+    );
+
+  INSERT INTO conversation_message_access_exclusions
+    (owner_id, message_id, invalidated_at, reason)
+  SELECT new.owner_id,
+         new.source_message_id,
+         new.updated_at,
+         IIF(
+           old.status != 'retracted' AND new.status = 'retracted',
+           'memory-retracted',
+           'memory-corrected'
+         )
+  WHERE new.source_message_id IS NOT NULL AND
+    (old.content != new.content OR (old.status != 'retracted' AND new.status = 'retracted'))
+  ON CONFLICT (owner_id, message_id) DO UPDATE SET
+    invalidated_at = MAX(invalidated_at, excluded.invalidated_at),
+    reason = excluded.reason;
+END;
+
+CREATE TRIGGER memory_nodes_fts_delete
+AFTER DELETE ON memory_nodes
+BEGIN
+  DELETE FROM memory_nodes_fts WHERE memory_id = old.memory_id;
+END;
+
+CREATE TRIGGER memory_nodes_fts_insert
+AFTER INSERT ON memory_nodes
+BEGIN
+  INSERT INTO memory_nodes_fts
+    (memory_id, owner_id, scope_kind, scope_id, status, version, kind, content, subject)
+  VALUES
+    (new.memory_id, new.owner_id, new.scope_kind, new.scope_id, new.status, new.version,
+     new.kind, new.content, coalesce(new.subject, ''));
+END;
+
+CREATE TRIGGER memory_nodes_fts_update
+AFTER UPDATE OF content, subject, status, version, kind ON memory_nodes
+BEGIN
+  DELETE FROM memory_nodes_fts WHERE memory_id = old.memory_id;
+  INSERT INTO memory_nodes_fts
+    (memory_id, owner_id, scope_kind, scope_id, status, version, kind, content, subject)
+  VALUES
+    (new.memory_id, new.owner_id, new.scope_kind, new.scope_id, new.status, new.version,
+     new.kind, new.content, coalesce(new.subject, ''));
+END;
+
+CREATE TRIGGER memory_nodes_immutable_agent_owner_update
+BEFORE UPDATE OF scope_kind, scope_id, owner_id ON memory_nodes
+WHEN new.scope_kind <> old.scope_kind
+  OR new.scope_id <> old.scope_id
+  OR new.owner_id <> old.owner_id
+BEGIN
+  SELECT RAISE(ABORT, 'Memory Agent ownership is immutable');
+END;
+
+CREATE TRIGGER memory_nodes_immutable_scope_update
+BEFORE UPDATE OF visibility, private_user_id ON memory_nodes
+WHEN new.visibility <> old.visibility
+  OR coalesce(new.private_user_id, '') <> coalesce(old.private_user_id, '')
+BEGIN
+  SELECT RAISE(ABORT, 'Memory scope is immutable');
+END;
+
 CREATE TRIGGER memory_operation_requires_committed_version
 BEFORE INSERT ON memory_operations
 WHEN new.operation_kind IN ('save', 'correct', 'retract')
+  AND NOT EXISTS (
+    SELECT 1
+    FROM memory_nodes
+    WHERE owner_id = new.owner_id
+      AND memory_id = new.memory_id
+      AND version = new.result_version
+      AND last_operation_id = new.client_operation_id
+  )
   AND NOT EXISTS (
     SELECT 1
     FROM memory_records
@@ -5290,6 +8432,14 @@ BEGIN
   SELECT RAISE(ABORT, 'Option A release observations are immutable');
 END;
 
+CREATE TRIGGER owner_preferences_authority_update
+AFTER UPDATE OF status ON owner_preferences
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision)
+  SELECT workspace_id, 1 FROM workspace_memberships WHERE user_id = NEW.owner_id
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
 CREATE TRIGGER owner_preferences_workspace_after_soft_delete_insert
 AFTER INSERT ON owner_preferences
 WHEN new.status = 'soft-deleted'
@@ -5372,6 +8522,72 @@ BEGIN
   SELECT RAISE(ABORT, 'Plugin authentication strategy definition is immutable');
 END;
 
+CREATE TRIGGER plugin_behavior_declarations_immutable_delete
+BEFORE DELETE ON plugin_behavior_declarations
+BEGIN
+  SELECT RAISE(ABORT, 'plugin behavior declaration revisions are immutable');
+END;
+
+CREATE TRIGGER plugin_behavior_declarations_immutable_update
+BEFORE UPDATE ON plugin_behavior_declarations
+BEGIN
+  SELECT RAISE(ABORT, 'plugin behavior declaration revisions are immutable');
+END;
+
+CREATE TRIGGER plugin_behavior_sources_remove_on_disconnect
+AFTER UPDATE OF status ON plugin_connections
+WHEN NEW.status = 'disconnected' AND OLD.status <> 'disconnected'
+BEGIN
+  UPDATE plugin_behavior_source_registrations
+  SET status = 'removed', removed_at = NEW.updated_at, removed_reason = 'disconnected',
+      updated_at = NEW.updated_at
+  WHERE connection_id = NEW.connection_id AND status = 'active';
+  UPDATE plugin_behavior_source_items
+  SET status = 'skipped', settled_at = NEW.updated_at, problem = 'source-removed'
+  WHERE connection_id = NEW.connection_id AND status = 'pending';
+  DELETE FROM plugin_behavior_source_reconciliations WHERE connection_id = NEW.connection_id;
+END;
+
+CREATE TRIGGER plugin_behavior_sources_remove_on_last_grant
+AFTER UPDATE OF status ON agent_plugin_grants
+WHEN NEW.status = 'revoked' AND OLD.status = 'active'
+  AND NOT EXISTS (
+    SELECT 1 FROM agent_plugin_grants other
+    WHERE other.connection_id = NEW.connection_id AND other.status = 'active'
+  )
+BEGIN
+  UPDATE plugin_behavior_source_registrations
+  SET status = 'removed', removed_reason = 'last-grant-revoked',
+      removed_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000,
+      updated_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000
+  WHERE connection_id = NEW.connection_id AND status = 'active';
+  UPDATE plugin_behavior_source_items
+  SET status = 'skipped', problem = 'source-removed',
+      settled_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000
+  WHERE connection_id = NEW.connection_id AND status = 'pending';
+  DELETE FROM plugin_behavior_source_reconciliations WHERE connection_id = NEW.connection_id;
+END;
+
+CREATE TRIGGER plugin_behavior_sources_remove_on_uninstall
+AFTER UPDATE OF status ON plugin_installations
+WHEN NEW.status <> 'active' AND OLD.status = 'active'
+BEGIN
+  UPDATE plugin_behavior_source_registrations
+  SET status = 'removed', removed_reason = 'uninstalled',
+      removed_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000,
+      updated_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000
+  WHERE status = 'active' AND connection_id IN (
+    SELECT c.connection_id FROM plugin_connections c
+    JOIN workspace_plugin_activations a ON a.activation_id = c.activation_id
+    WHERE a.installation_id = NEW.installation_id
+  );
+  DELETE FROM plugin_behavior_source_reconciliations WHERE connection_id IN (
+    SELECT c.connection_id FROM plugin_connections c
+    JOIN workspace_plugin_activations a ON a.activation_id = c.activation_id
+    WHERE a.installation_id = NEW.installation_id
+  );
+END;
+
 CREATE TRIGGER plugin_bulk_grant_revision_fence
 BEFORE UPDATE ON agent_plugin_grants
 WHEN new.client_operation_id LIKE 'bulk-grant:%'
@@ -5424,20 +8640,37 @@ BEGIN
   SELECT RAISE(ABORT, 'Monitoring intent revisions are immutable');
 END;
 
+CREATE TRIGGER plugin_connections_authority_update
+AFTER UPDATE OF status, revision, activation_id ON plugin_connections
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision)
+  SELECT workspace_id, 1 FROM workspace_plugin_activations WHERE activation_id = NEW.activation_id
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
+CREATE TRIGGER plugin_connections_ready_resumes_follow_ups
+AFTER UPDATE OF status ON plugin_connections
+WHEN NEW.status = 'ready' AND OLD.status <> 'ready'
+BEGIN
+  UPDATE plugin_follow_up_monitors
+  SET status = 'active', updated_at = NEW.updated_at
+  WHERE connection_id = NEW.connection_id AND status = 'paused';
+  DELETE FROM plugin_owner_fix_wakes WHERE connection_id = NEW.connection_id;
+END;
+
 CREATE TRIGGER plugin_curated_logo_default_after_insert
 AFTER INSERT ON plugin_definitions
 WHEN new.marketplace_id = 'supernala-public'
   AND new.publisher_namespace = 'supernala'
   AND new.publisher_trust = 'supernala-curated'
   AND new.logo_domain IS NULL
-  AND new.plugin_slug IN (
-    'atlassian', 'atlassian-api-token', 'buffer', 'canva', 'cloudflare', 'github', 'gmail', 'gmail-send',
-    'linear', 'maple', 'notion', 'resend', 'resend-api', 'slack'
-  )
+  AND new.plugin_slug IN ('amp-api', 'atlassian', 'atlassian-api', 'atlassian-api-token', 'buffer', 'canva', 'cloudflare', 'github', 'gmail', 'gmail-send', 'google-docs', 'google-drive', 'google-maps', 'google-sheets', 'jev', 'jev-openrouter', 'linear', 'maple', 'mayar', 'meta-ads-token', 'notion', 'posthog', 'resend', 'resend-api', 'slack', 'supernala-social', 'vercel', 'vercel-api', 'wordpress-com', 'wordpress-self-hosted')
 BEGIN
   UPDATE plugin_definitions
   SET logo_domain = CASE new.plugin_slug
+    WHEN 'amp-api' THEN 'ampcode.com'
     WHEN 'atlassian' THEN 'atlassian.com'
+    WHEN 'atlassian-api' THEN 'atlassian.com'
     WHEN 'atlassian-api-token' THEN 'atlassian.com'
     WHEN 'buffer' THEN 'buffer.com'
     WHEN 'canva' THEN 'canva.com'
@@ -5445,31 +8678,28 @@ BEGIN
     WHEN 'github' THEN 'github.com'
     WHEN 'gmail' THEN 'gmail.com'
     WHEN 'gmail-send' THEN 'gmail.com'
+    WHEN 'jev' THEN 'typesafe.ai'
+    WHEN 'jev-openrouter' THEN 'typesafe.ai'
+    WHEN 'google-docs' THEN 'docs.google.com'
+    WHEN 'google-drive' THEN 'drive.google.com'
+    WHEN 'google-maps' THEN 'maps.google.com'
+    WHEN 'google-sheets' THEN 'sheets.google.com'
+    WHEN 'meta-ads-token' THEN 'meta.com'
     WHEN 'linear' THEN 'linear.app'
     WHEN 'maple' THEN 'maple.dev'
+    WHEN 'mayar' THEN 'mayar.id'
     WHEN 'notion' THEN 'notion.so'
+    WHEN 'posthog' THEN 'posthog.com'
     WHEN 'resend' THEN 'resend.com'
     WHEN 'resend-api' THEN 'resend.com'
     WHEN 'slack' THEN 'slack.com'
+    WHEN 'supernala-social' THEN 'social.supernala.com'
+    WHEN 'vercel' THEN 'vercel.com'
+    WHEN 'vercel-api' THEN 'vercel.com'
+    WHEN 'wordpress-com' THEN 'wordpress.org'
+    WHEN 'wordpress-self-hosted' THEN 'wordpress.org'
   END
   WHERE plugin_definition_id = new.plugin_definition_id;
-END;
-
-CREATE TRIGGER plugin_default_allow_after_grant_insert
-AFTER INSERT ON agent_plugin_grants
-WHEN new.grant_id = 'default-grant:' || new.agent_id || ':' || new.connection_id
-  AND new.status = 'active' AND new.revision = 1
-BEGIN
-  INSERT INTO plugin_tool_policies
-    (grant_id, tool_id, policy, policy_revision, created_at, updated_at)
-  SELECT new.grant_id, tool.tool_id, 'allow', 1, new.granted_at, new.granted_at
-  FROM plugin_catalog_tools tool WHERE tool.catalog_snapshot_id = new.catalog_snapshot_id;
-  INSERT INTO plugin_grant_revision_history (grant_id, revision, status, tools_json, recorded_at)
-  SELECT new.grant_id, 1, 'active',
-    (SELECT json_group_array(json_object('toolId', policy.tool_id,
-      'policy', policy.policy, 'policyRevision', policy.policy_revision))
-     FROM (SELECT tool_id, policy, policy_revision FROM plugin_tool_policies
-       WHERE grant_id = new.grant_id ORDER BY tool_id) policy), new.granted_at;
 END;
 
 CREATE TRIGGER plugin_default_grants_after_agent_insert
@@ -5540,6 +8770,79 @@ BEGIN
     AND version.review_status = 'approved';
 END;
 
+CREATE TRIGGER plugin_default_policies_after_grant_insert
+AFTER INSERT ON agent_plugin_grants
+WHEN new.grant_id = 'default-grant:' || new.agent_id || ':' || new.connection_id
+  AND new.status = 'active' AND new.revision = 1
+BEGIN
+  -- 1a. Same as another account.
+  INSERT INTO plugin_tool_policies
+    (grant_id, tool_id, policy, policy_revision, created_at, updated_at)
+  SELECT new.grant_id, tool.tool_id, source_policy.policy, 1, new.granted_at, new.granted_at
+  FROM plugin_connection_starting_choice choice
+  JOIN agent_plugin_grants source_grant
+    ON source_grant.connection_id = choice.copy_from_connection_id
+    AND source_grant.agent_id = new.agent_id AND source_grant.status = 'active'
+  JOIN plugin_tool_policies source_policy ON source_policy.grant_id = source_grant.grant_id
+  JOIN plugin_catalog_tools tool
+    ON tool.catalog_snapshot_id = new.catalog_snapshot_id AND tool.tool_id = source_policy.tool_id
+  WHERE choice.connection_id = new.connection_id AND choice.kind = 'copy';
+
+  -- 1b. Full access, Ask or Block; and Same as for a Bot that has no grant on that account at all
+  -- (a Bot created since). One whose access there was revoked gets none here either.
+  INSERT INTO plugin_tool_policies
+    (grant_id, tool_id, policy, policy_revision, created_at, updated_at)
+  SELECT new.grant_id, tool.tool_id,
+    CASE choice.kind WHEN 'copy' THEN 'allow' ELSE choice.kind END,
+    1, new.granted_at, new.granted_at
+  FROM plugin_connection_starting_choice choice
+  JOIN plugin_catalog_tools tool ON tool.catalog_snapshot_id = new.catalog_snapshot_id
+  WHERE choice.connection_id = new.connection_id
+    AND (choice.kind <> 'copy' OR NOT EXISTS (
+      SELECT 1 FROM agent_plugin_grants source_grant
+      WHERE source_grant.connection_id = choice.copy_from_connection_id
+        AND source_grant.agent_id = new.agent_id));
+
+  -- 2. The replaced account's tools, when no choice was made.
+  INSERT INTO plugin_tool_policies
+    (grant_id, tool_id, policy, policy_revision, created_at, updated_at)
+  SELECT new.grant_id, tool.tool_id, old_policy.policy, 1, new.granted_at, new.granted_at
+  FROM plugin_connection_predecessor predecessor
+  JOIN agent_plugin_grants old_grant ON old_grant.grant_id = (
+    SELECT g.grant_id FROM agent_plugin_grants g
+    WHERE g.connection_id = predecessor.predecessor_id AND g.agent_id = new.agent_id
+    ORDER BY g.updated_at DESC, g.grant_id DESC LIMIT 1)
+  JOIN plugin_tool_policies old_policy ON old_policy.grant_id = old_grant.grant_id
+  JOIN plugin_catalog_tools tool
+    ON tool.catalog_snapshot_id = new.catalog_snapshot_id AND tool.tool_id = old_policy.tool_id
+  WHERE predecessor.connection_id = new.connection_id
+    AND (old_grant.status = 'active' OR old_grant.client_operation_id LIKE 'installation-update:%')
+    AND NOT EXISTS (
+      SELECT 1 FROM plugin_connection_starting_choice choice
+      WHERE choice.connection_id = new.connection_id);
+
+  -- 3. Every tool allowed.
+  INSERT INTO plugin_tool_policies
+    (grant_id, tool_id, policy, policy_revision, created_at, updated_at)
+  SELECT new.grant_id, tool.tool_id, 'allow', 1, new.granted_at, new.granted_at
+  FROM plugin_catalog_tools tool
+  WHERE tool.catalog_snapshot_id = new.catalog_snapshot_id
+    AND NOT EXISTS (
+      SELECT 1 FROM plugin_connection_starting_choice choice
+      WHERE choice.connection_id = new.connection_id)
+    AND NOT EXISTS (
+      SELECT 1 FROM plugin_connection_predecessor predecessor
+      JOIN agent_plugin_grants g ON g.connection_id = predecessor.predecessor_id
+      WHERE predecessor.connection_id = new.connection_id AND g.agent_id = new.agent_id);
+
+  INSERT INTO plugin_grant_revision_history (grant_id, revision, status, tools_json, recorded_at)
+  SELECT new.grant_id, 1, 'active',
+    (SELECT json_group_array(json_object('toolId', policy.tool_id,
+      'policy', policy.policy, 'policyRevision', policy.policy_revision))
+     FROM (SELECT tool_id, policy, policy_revision FROM plugin_tool_policies
+       WHERE grant_id = new.grant_id ORDER BY tool_id) policy), new.granted_at;
+END;
+
 CREATE TRIGGER plugin_installation_requires_published_version
 BEFORE INSERT ON plugin_installations
 BEGIN
@@ -5551,6 +8854,31 @@ BEGIN
       AND status = 'published'
       AND review_status = 'approved'
   );
+END;
+
+CREATE TRIGGER plugin_machine_usage_event_scope BEFORE INSERT ON plugin_usage_events
+WHEN NEW.machine_tool_call_id IS NOT NULL AND (
+  NEW.agent_id IS NOT NULL OR NEW.invocation_id IS NOT NULL OR NEW.service_tool_call_id IS NOT NULL
+  OR NOT EXISTS (
+    SELECT 1 FROM plugin_machine_tool_calls call WHERE call.tool_call_id = NEW.machine_tool_call_id
+      AND call.workspace_id = NEW.workspace_id AND call.plugin_version_id = NEW.plugin_version_id
+      AND call.connection_id = NEW.connection_id))
+BEGIN SELECT RAISE(ABORT, 'invalid Machine Plugin usage scope'); END;
+
+CREATE TRIGGER plugin_machine_usage_interval_scope BEFORE INSERT ON plugin_usage_intervals
+WHEN NEW.machine_tool_call_id IS NOT NULL AND (
+  NEW.agent_id IS NOT NULL OR NEW.service_tool_call_id IS NOT NULL OR NOT EXISTS (
+    SELECT 1 FROM plugin_machine_tool_calls call WHERE call.tool_call_id = NEW.machine_tool_call_id
+      AND call.workspace_id = NEW.workspace_id AND call.plugin_version_id = NEW.plugin_version_id))
+BEGIN SELECT RAISE(ABORT, 'invalid Machine Plugin interval scope'); END;
+
+CREATE TRIGGER plugin_marketplaces_owner_immutable
+BEFORE UPDATE OF visibility, owner_user_id, trust_class ON plugin_marketplaces
+WHEN old.visibility IS NOT new.visibility
+  OR old.owner_user_id IS NOT new.owner_user_id
+  OR old.trust_class IS NOT new.trust_class
+BEGIN
+  SELECT RAISE(ABORT, 'marketplace ownership and visibility are permanent');
 END;
 
 CREATE TRIGGER plugin_oauth_app_retained
@@ -6041,6 +9369,18 @@ WHEN NEW.service_tool_call_id IS NOT NULL AND (NEW.agent_id IS NOT NULL OR NOT E
  AND call.workspace_id=NEW.workspace_id AND call.plugin_version_id=NEW.plugin_version_id))
 BEGIN SELECT RAISE(ABORT,'invalid Service Plugin interval scope'); END;
 
+CREATE TRIGGER plugin_setup_guides_immutable_delete
+BEFORE DELETE ON plugin_setup_guides
+BEGIN
+  SELECT RAISE(ABORT, 'plugin setup guide revisions are immutable');
+END;
+
+CREATE TRIGGER plugin_setup_guides_immutable_update
+BEFORE UPDATE ON plugin_setup_guides
+BEGIN
+  SELECT RAISE(ABORT, 'plugin setup guide revisions are immutable');
+END;
+
 CREATE TRIGGER plugin_terminal_turn_cancel_approvals
 AFTER INSERT ON plugin_terminal_turns
 BEGIN
@@ -6079,6 +9419,189 @@ BEFORE UPDATE OF runtime_tool_definition_json ON plugin_tool_calls
 WHEN OLD.runtime_tool_definition_json IS NOT NEW.runtime_tool_definition_json
 BEGIN
   SELECT RAISE(ABORT, 'Plugin runtime tool definition is immutable');
+END;
+
+CREATE TRIGGER plugin_tool_policies_authority_delete
+AFTER DELETE ON plugin_tool_policies
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision)
+  SELECT workspace_id, 1 FROM agent_plugin_grants WHERE grant_id = OLD.grant_id
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
+CREATE TRIGGER plugin_tool_policies_authority_insert
+AFTER INSERT ON plugin_tool_policies
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision)
+  SELECT workspace_id, 1 FROM agent_plugin_grants WHERE grant_id = NEW.grant_id
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
+CREATE TRIGGER plugin_tool_policies_authority_update
+AFTER UPDATE ON plugin_tool_policies
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision)
+  SELECT workspace_id, 1 FROM agent_plugin_grants WHERE grant_id = NEW.grant_id
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
+CREATE TRIGGER plugin_usage_rollup_interval_settled_delete
+AFTER DELETE ON plugin_usage_intervals
+WHEN old.outcome <> 'active'
+BEGIN
+  UPDATE plugin_usage_rollups SET
+    sandbox_duration_millis = sandbox_duration_millis - COALESCE(old.sandbox_duration_millis, 0),
+    executor_duration_millis = executor_duration_millis
+      - (CASE WHEN old.sandbox_kind = 'executor' THEN COALESCE(old.sandbox_duration_millis, 0) ELSE 0 END),
+    plugin_host_duration_millis = plugin_host_duration_millis
+      - (CASE WHEN old.sandbox_kind = 'plugin-host' THEN COALESCE(old.sandbox_duration_millis, 0) ELSE 0 END),
+    attempt_count = attempt_count - 1,
+    completed_count = completed_count - (old.outcome = 'completed'),
+    failed_count = failed_count - (old.outcome = 'failed'),
+    cancelled_count = cancelled_count - (old.outcome = 'cancelled'),
+    uncertain_interval_count = uncertain_interval_count
+      - (old.measurement_quality IN ('uncertain', 'upper-bound'))
+  WHERE workspace_id = old.workspace_id;
+END;
+
+CREATE TRIGGER plugin_usage_rollup_interval_settled_insert
+AFTER INSERT ON plugin_usage_intervals
+WHEN new.outcome <> 'active'
+BEGIN
+  INSERT INTO plugin_usage_rollups (
+    workspace_id, sandbox_duration_millis, executor_duration_millis,
+    plugin_host_duration_millis, attempt_count, completed_count, failed_count,
+    cancelled_count, uncertain_interval_count
+  )
+  VALUES (
+    new.workspace_id,
+    COALESCE(new.sandbox_duration_millis, 0),
+    CASE WHEN new.sandbox_kind = 'executor' THEN COALESCE(new.sandbox_duration_millis, 0) ELSE 0 END,
+    CASE WHEN new.sandbox_kind = 'plugin-host' THEN COALESCE(new.sandbox_duration_millis, 0) ELSE 0 END,
+    1,
+    new.outcome = 'completed',
+    new.outcome = 'failed',
+    new.outcome = 'cancelled',
+    new.measurement_quality IN ('uncertain', 'upper-bound')
+  )
+  ON CONFLICT (workspace_id) DO UPDATE SET
+    sandbox_duration_millis = plugin_usage_rollups.sandbox_duration_millis + excluded.sandbox_duration_millis,
+    executor_duration_millis = plugin_usage_rollups.executor_duration_millis + excluded.executor_duration_millis,
+    plugin_host_duration_millis = plugin_usage_rollups.plugin_host_duration_millis + excluded.plugin_host_duration_millis,
+    attempt_count = plugin_usage_rollups.attempt_count + excluded.attempt_count,
+    completed_count = plugin_usage_rollups.completed_count + excluded.completed_count,
+    failed_count = plugin_usage_rollups.failed_count + excluded.failed_count,
+    cancelled_count = plugin_usage_rollups.cancelled_count + excluded.cancelled_count,
+    uncertain_interval_count = plugin_usage_rollups.uncertain_interval_count + excluded.uncertain_interval_count;
+END;
+
+CREATE TRIGGER plugin_usage_rollup_interval_settled_update
+AFTER UPDATE ON plugin_usage_intervals
+WHEN new.outcome <> 'active'
+BEGIN
+  INSERT INTO plugin_usage_rollups (
+    workspace_id, sandbox_duration_millis, executor_duration_millis,
+    plugin_host_duration_millis, attempt_count, completed_count, failed_count,
+    cancelled_count, uncertain_interval_count
+  )
+  VALUES (
+    new.workspace_id,
+    COALESCE(new.sandbox_duration_millis, 0),
+    CASE WHEN new.sandbox_kind = 'executor' THEN COALESCE(new.sandbox_duration_millis, 0) ELSE 0 END,
+    CASE WHEN new.sandbox_kind = 'plugin-host' THEN COALESCE(new.sandbox_duration_millis, 0) ELSE 0 END,
+    1,
+    new.outcome = 'completed',
+    new.outcome = 'failed',
+    new.outcome = 'cancelled',
+    new.measurement_quality IN ('uncertain', 'upper-bound')
+  )
+  ON CONFLICT (workspace_id) DO UPDATE SET
+    sandbox_duration_millis = plugin_usage_rollups.sandbox_duration_millis + excluded.sandbox_duration_millis,
+    executor_duration_millis = plugin_usage_rollups.executor_duration_millis + excluded.executor_duration_millis,
+    plugin_host_duration_millis = plugin_usage_rollups.plugin_host_duration_millis + excluded.plugin_host_duration_millis,
+    attempt_count = plugin_usage_rollups.attempt_count + excluded.attempt_count,
+    completed_count = plugin_usage_rollups.completed_count + excluded.completed_count,
+    failed_count = plugin_usage_rollups.failed_count + excluded.failed_count,
+    cancelled_count = plugin_usage_rollups.cancelled_count + excluded.cancelled_count,
+    uncertain_interval_count = plugin_usage_rollups.uncertain_interval_count + excluded.uncertain_interval_count;
+END;
+
+CREATE TRIGGER plugin_usage_rollup_interval_unsettled_update
+AFTER UPDATE ON plugin_usage_intervals
+WHEN old.outcome <> 'active'
+BEGIN
+  INSERT INTO plugin_usage_rollups (
+    workspace_id, sandbox_duration_millis, executor_duration_millis,
+    plugin_host_duration_millis, attempt_count, completed_count, failed_count,
+    cancelled_count, uncertain_interval_count
+  )
+  VALUES (
+    old.workspace_id,
+    -COALESCE(old.sandbox_duration_millis, 0),
+    -(CASE WHEN old.sandbox_kind = 'executor' THEN COALESCE(old.sandbox_duration_millis, 0) ELSE 0 END),
+    -(CASE WHEN old.sandbox_kind = 'plugin-host' THEN COALESCE(old.sandbox_duration_millis, 0) ELSE 0 END),
+    -1,
+    -(old.outcome = 'completed'),
+    -(old.outcome = 'failed'),
+    -(old.outcome = 'cancelled'),
+    -(old.measurement_quality IN ('uncertain', 'upper-bound'))
+  )
+  ON CONFLICT (workspace_id) DO UPDATE SET
+    sandbox_duration_millis = plugin_usage_rollups.sandbox_duration_millis + excluded.sandbox_duration_millis,
+    executor_duration_millis = plugin_usage_rollups.executor_duration_millis + excluded.executor_duration_millis,
+    plugin_host_duration_millis = plugin_usage_rollups.plugin_host_duration_millis + excluded.plugin_host_duration_millis,
+    attempt_count = plugin_usage_rollups.attempt_count + excluded.attempt_count,
+    completed_count = plugin_usage_rollups.completed_count + excluded.completed_count,
+    failed_count = plugin_usage_rollups.failed_count + excluded.failed_count,
+    cancelled_count = plugin_usage_rollups.cancelled_count + excluded.cancelled_count,
+    uncertain_interval_count = plugin_usage_rollups.uncertain_interval_count + excluded.uncertain_interval_count;
+END;
+
+CREATE TRIGGER plugin_usage_rollup_machine_remote_invocation_insert
+AFTER INSERT ON plugin_machine_remote_invocation_facts
+BEGIN
+  INSERT INTO plugin_usage_rollups (workspace_id, remote_invocation_count)
+  SELECT workspace_id, 1 FROM plugin_machine_tool_calls WHERE tool_call_id = new.tool_call_id
+  ON CONFLICT (workspace_id) DO UPDATE SET
+    remote_invocation_count = plugin_usage_rollups.remote_invocation_count + 1;
+END;
+
+CREATE TRIGGER plugin_usage_rollup_remote_invocation_delete
+AFTER DELETE ON plugin_remote_invocation_facts
+BEGIN
+  UPDATE plugin_usage_rollups SET remote_invocation_count = remote_invocation_count - 1
+  WHERE workspace_id = (
+    SELECT v.workspace_id FROM plugin_invocations v WHERE v.invocation_id = old.invocation_id
+  );
+END;
+
+CREATE TRIGGER plugin_usage_rollup_remote_invocation_insert
+AFTER INSERT ON plugin_remote_invocation_facts
+BEGIN
+  INSERT INTO plugin_usage_rollups (workspace_id, remote_invocation_count)
+  SELECT v.workspace_id, 1 FROM plugin_invocations v
+  WHERE v.invocation_id = new.invocation_id
+  ON CONFLICT (workspace_id) DO UPDATE SET
+    remote_invocation_count = plugin_usage_rollups.remote_invocation_count + 1;
+END;
+
+CREATE TRIGGER plugin_usage_rollup_service_remote_invocation_delete
+AFTER DELETE ON plugin_service_remote_invocation_facts
+BEGIN
+  UPDATE plugin_usage_rollups SET remote_invocation_count = remote_invocation_count - 1
+  WHERE workspace_id = (
+    SELECT c.workspace_id FROM plugin_service_tool_calls c WHERE c.tool_call_id = old.tool_call_id
+  );
+END;
+
+CREATE TRIGGER plugin_usage_rollup_service_remote_invocation_insert
+AFTER INSERT ON plugin_service_remote_invocation_facts
+BEGIN
+  INSERT INTO plugin_usage_rollups (workspace_id, remote_invocation_count)
+  SELECT c.workspace_id, 1 FROM plugin_service_tool_calls c
+  WHERE c.tool_call_id = new.tool_call_id
+  ON CONFLICT (workspace_id) DO UPDATE SET
+    remote_invocation_count = plugin_usage_rollups.remote_invocation_count + 1;
 END;
 
 CREATE TRIGGER plugin_user_event_activation_after_change
@@ -6172,6 +9695,12 @@ END;
 CREATE TRIGGER plugin_user_event_usage_after_insert
 AFTER INSERT ON plugin_usage_events
 BEGIN
+  DELETE FROM plugin_user_event_outbox
+  WHERE change_kind = 'usage' AND workspace_id = new.workspace_id
+    AND user_id IN (
+      SELECT user_id FROM workspace_memberships
+      WHERE workspace_id = new.workspace_id AND role = 'owner' AND status = 'active'
+    );
   INSERT INTO plugin_user_event_outbox (workspace_id, user_id, change_kind)
   SELECT new.workspace_id, user_id, 'usage' FROM workspace_memberships
   WHERE workspace_id = new.workspace_id AND role = 'owner' AND status = 'active';
@@ -6556,6 +10085,391 @@ BEGIN
   WHERE user_id = new.owner_id AND status = 'active';
 END;
 
+CREATE TRIGGER resource_ancestors_link
+AFTER INSERT ON resource_edges
+BEGIN
+  INSERT OR IGNORE INTO resource_ancestors (workspace_id, kind, id, ancestor_kind, ancestor_id)
+  SELECT new.workspace_id, below.kind, below.id, above.kind, above.id
+  FROM (
+    SELECT new.child_kind AS kind, new.child_id AS id
+    UNION SELECT kind, id FROM resource_ancestors
+      WHERE workspace_id = new.workspace_id AND ancestor_kind = new.child_kind
+        AND ancestor_id = new.child_id
+  ) below, (
+    SELECT new.parent_kind AS kind, new.parent_id AS id
+    UNION SELECT ancestor_kind, ancestor_id FROM resource_ancestors
+      WHERE workspace_id = new.workspace_id AND kind = new.parent_kind AND id = new.parent_id
+  ) above;
+END;
+
+CREATE TRIGGER resource_ancestors_unlink
+AFTER DELETE ON resource_edges
+BEGIN
+  DELETE FROM resource_ancestors
+  WHERE workspace_id = old.workspace_id
+    AND (kind, id) IN (
+      SELECT old.child_kind, old.child_id
+      UNION SELECT kind, id FROM resource_ancestors
+        WHERE workspace_id = old.workspace_id AND ancestor_kind = old.child_kind
+          AND ancestor_id = old.child_id
+    )
+    AND (ancestor_kind, ancestor_id) IN (
+      SELECT old.parent_kind, old.parent_id
+      UNION SELECT ancestor_kind, ancestor_id FROM resource_ancestors
+        WHERE workspace_id = old.workspace_id AND kind = old.parent_kind AND id = old.parent_id
+    );
+
+  INSERT OR IGNORE INTO resource_ancestors (workspace_id, kind, id, ancestor_kind, ancestor_id)
+  SELECT old.workspace_id, below.kind, below.id, e1.parent_kind, e1.parent_id
+  FROM (
+    SELECT old.child_kind AS kind, old.child_id AS id
+    UNION SELECT kind, id FROM resource_ancestors
+      WHERE workspace_id = old.workspace_id AND ancestor_kind = old.child_kind
+        AND ancestor_id = old.child_id
+  ) below
+  JOIN resource_edges e1 ON e1.workspace_id = old.workspace_id
+    AND e1.child_kind = below.kind AND e1.child_id = below.id
+  UNION
+  SELECT old.workspace_id, below.kind, below.id, e2.parent_kind, e2.parent_id
+  FROM (
+    SELECT old.child_kind AS kind, old.child_id AS id
+    UNION SELECT kind, id FROM resource_ancestors
+      WHERE workspace_id = old.workspace_id AND ancestor_kind = old.child_kind
+        AND ancestor_id = old.child_id
+  ) below
+  JOIN resource_edges e1 ON e1.workspace_id = old.workspace_id
+    AND e1.child_kind = below.kind AND e1.child_id = below.id
+  JOIN resource_edges e2 ON e2.workspace_id = old.workspace_id
+    AND e2.child_kind = e1.parent_kind AND e2.child_id = e1.parent_id
+  UNION
+  SELECT old.workspace_id, below.kind, below.id, e3.parent_kind, e3.parent_id
+  FROM (
+    SELECT old.child_kind AS kind, old.child_id AS id
+    UNION SELECT kind, id FROM resource_ancestors
+      WHERE workspace_id = old.workspace_id AND ancestor_kind = old.child_kind
+        AND ancestor_id = old.child_id
+  ) below
+  JOIN resource_edges e1 ON e1.workspace_id = old.workspace_id
+    AND e1.child_kind = below.kind AND e1.child_id = below.id
+  JOIN resource_edges e2 ON e2.workspace_id = old.workspace_id
+    AND e2.child_kind = e1.parent_kind AND e2.child_id = e1.parent_id
+  JOIN resource_edges e3 ON e3.workspace_id = old.workspace_id
+    AND e3.child_kind = e2.parent_kind AND e3.child_id = e2.parent_id;
+END;
+
+CREATE TRIGGER resource_edges_dashboard_update
+AFTER UPDATE OF current_version, archived_at ON workspace_dashboards
+BEGIN
+  DELETE FROM resource_edges WHERE workspace_id = new.workspace_id AND parent_kind = 'dashboard' AND parent_id = new.dashboard_id;
+  INSERT OR IGNORE INTO resource_edges (workspace_id, parent_kind, parent_id, via, child_kind, child_id)
+  SELECT d.workspace_id, 'dashboard', d.dashboard_id, '', 'database', db.value
+  FROM workspace_dashboards d
+  JOIN workspace_dashboard_versions v ON v.dashboard_id = d.dashboard_id AND v.version = d.current_version
+  JOIN json_each(COALESCE(json_extract(v.manifest_json, '$.databases'), '[]')) db
+  WHERE d.dashboard_id = new.dashboard_id AND d.archived_at IS NULL AND db.type = 'text'
+    AND EXISTS (SELECT 1 FROM team_workspaces t WHERE t.workspace_id = d.workspace_id);
+END;
+
+CREATE TRIGGER resource_edges_dashboard_version
+AFTER INSERT ON workspace_dashboard_versions
+WHEN new.version = (SELECT current_version FROM workspace_dashboards WHERE dashboard_id = new.dashboard_id)
+BEGIN
+  DELETE FROM resource_edges WHERE workspace_id = (SELECT workspace_id FROM workspace_dashboards WHERE dashboard_id = new.dashboard_id) AND parent_kind = 'dashboard' AND parent_id = new.dashboard_id;
+  INSERT OR IGNORE INTO resource_edges (workspace_id, parent_kind, parent_id, via, child_kind, child_id)
+  SELECT d.workspace_id, 'dashboard', d.dashboard_id, '', 'database', db.value
+  FROM workspace_dashboards d
+  JOIN workspace_dashboard_versions v ON v.dashboard_id = d.dashboard_id AND v.version = d.current_version
+  JOIN json_each(COALESCE(json_extract(v.manifest_json, '$.databases'), '[]')) db
+  WHERE d.dashboard_id = new.dashboard_id AND d.archived_at IS NULL AND db.type = 'text'
+    AND EXISTS (SELECT 1 FROM team_workspaces t WHERE t.workspace_id = d.workspace_id);
+END;
+
+CREATE TRIGGER resource_edges_database_archive
+AFTER UPDATE OF archived_at ON workspace_databases
+WHEN new.archived_at IS NOT NULL
+BEGIN
+  DELETE FROM resource_edges WHERE workspace_id = new.workspace_id AND parent_kind = 'database' AND parent_id = new.database_id;
+END;
+
+CREATE TRIGGER resource_edges_design_revision
+AFTER INSERT ON carousel_revisions
+WHEN new.revision = (SELECT revision FROM carousels WHERE carousel_id = new.carousel_id)
+BEGIN
+  DELETE FROM resource_edges WHERE parent_kind = 'design' AND parent_id = new.carousel_id
+    AND workspace_id = (SELECT workspace_id FROM carousels WHERE carousel_id = new.carousel_id);
+  INSERT OR IGNORE INTO resource_edges (workspace_id, parent_kind, parent_id, via, child_kind, child_id)
+  SELECT c.workspace_id, 'design', c.carousel_id, '', 'file', ref.value
+  FROM carousels c
+  JOIN carousel_revisions r ON r.carousel_id = c.carousel_id AND r.revision = c.revision,
+    json_tree(r.deck_json) ref
+  WHERE c.carousel_id = new.carousel_id AND c.deleted_at IS NULL AND c.workspace_id IS NOT NULL
+    AND ref.key = 'fileId' AND ref.type = 'text' AND ref.value <> ''
+    AND EXISTS (SELECT 1 FROM team_workspaces t WHERE t.workspace_id = c.workspace_id);
+END;
+
+CREATE TRIGGER resource_edges_design_revision_rewrite
+AFTER UPDATE OF deck_json ON carousel_revisions
+WHEN new.revision = (SELECT revision FROM carousels WHERE carousel_id = new.carousel_id)
+BEGIN
+  DELETE FROM resource_edges WHERE parent_kind = 'design' AND parent_id = new.carousel_id
+    AND workspace_id = (SELECT workspace_id FROM carousels WHERE carousel_id = new.carousel_id);
+  INSERT OR IGNORE INTO resource_edges (workspace_id, parent_kind, parent_id, via, child_kind, child_id)
+  SELECT c.workspace_id, 'design', c.carousel_id, '', 'file', ref.value
+  FROM carousels c
+  JOIN carousel_revisions r ON r.carousel_id = c.carousel_id AND r.revision = c.revision,
+    json_tree(r.deck_json) ref
+  WHERE c.carousel_id = new.carousel_id AND c.deleted_at IS NULL AND c.workspace_id IS NOT NULL
+    AND ref.key = 'fileId' AND ref.type = 'text' AND ref.value <> ''
+    AND EXISTS (SELECT 1 FROM team_workspaces t WHERE t.workspace_id = c.workspace_id);
+END;
+
+CREATE TRIGGER resource_edges_design_update
+AFTER UPDATE OF revision, deleted_at ON carousels
+WHEN new.workspace_id IS NOT NULL
+BEGIN
+  DELETE FROM resource_edges WHERE workspace_id = new.workspace_id AND parent_kind = 'design' AND parent_id = new.carousel_id;
+  INSERT OR IGNORE INTO resource_edges (workspace_id, parent_kind, parent_id, via, child_kind, child_id)
+  SELECT c.workspace_id, 'design', c.carousel_id, '', 'file', ref.value
+  FROM carousels c
+  JOIN carousel_revisions r ON r.carousel_id = c.carousel_id AND r.revision = c.revision,
+    json_tree(r.deck_json) ref
+  WHERE c.carousel_id = new.carousel_id AND c.deleted_at IS NULL AND c.workspace_id IS NOT NULL
+    AND ref.key = 'fileId' AND ref.type = 'text' AND ref.value <> ''
+    AND EXISTS (SELECT 1 FROM team_workspaces t WHERE t.workspace_id = c.workspace_id);
+END;
+
+CREATE TRIGGER resource_edges_document_insert
+AFTER INSERT ON workspace_documents
+BEGIN
+  INSERT OR IGNORE INTO resource_edges (workspace_id, parent_kind, parent_id, via, child_kind, child_id)
+  SELECT new.workspace_id, 'document', new.document_id, '', 'file', ref.value
+  FROM json_tree(new.content_json) ref
+  WHERE 1 AND new.status = 'active' AND ref.key = 'fileId' AND ref.type = 'text' AND ref.value <> ''
+    AND EXISTS (SELECT 1 FROM team_workspaces t WHERE t.workspace_id = new.workspace_id);
+END;
+
+CREATE TRIGGER resource_edges_document_update
+AFTER UPDATE OF content_json, status ON workspace_documents
+BEGIN
+  DELETE FROM resource_edges WHERE workspace_id = new.workspace_id AND parent_kind = 'document' AND parent_id = new.document_id;
+  INSERT OR IGNORE INTO resource_edges (workspace_id, parent_kind, parent_id, via, child_kind, child_id)
+  SELECT new.workspace_id, 'document', new.document_id, '', 'file', ref.value
+  FROM json_tree(new.content_json) ref
+  WHERE 1 AND new.status = 'active' AND ref.key = 'fileId' AND ref.type = 'text' AND ref.value <> ''
+    AND EXISTS (SELECT 1 FROM team_workspaces t WHERE t.workspace_id = new.workspace_id);
+END;
+
+CREATE TRIGGER resource_edges_form_insert
+AFTER INSERT ON workspace_forms
+BEGIN
+  INSERT OR IGNORE INTO resource_edges (workspace_id, parent_kind, parent_id, via, child_kind, child_id)
+  SELECT new.workspace_id, 'form', new.form_id, '', 'database', new.database_id
+  WHERE 1 AND new.status <> 'archived' AND new.database_id IS NOT NULL
+    AND EXISTS (SELECT 1 FROM team_workspaces t WHERE t.workspace_id = new.workspace_id);
+END;
+
+CREATE TRIGGER resource_edges_form_update
+AFTER UPDATE OF database_id, status ON workspace_forms
+BEGIN
+  DELETE FROM resource_edges WHERE workspace_id = new.workspace_id AND parent_kind = 'form' AND parent_id = new.form_id;
+  INSERT OR IGNORE INTO resource_edges (workspace_id, parent_kind, parent_id, via, child_kind, child_id)
+  SELECT new.workspace_id, 'form', new.form_id, '', 'database', new.database_id
+  WHERE 1 AND new.status <> 'archived' AND new.database_id IS NOT NULL
+    AND EXISTS (SELECT 1 FROM team_workspaces t WHERE t.workspace_id = new.workspace_id);
+END;
+
+CREATE TRIGGER resource_edges_record_insert
+AFTER INSERT ON database_records
+WHEN new.archived_at IS NULL
+BEGIN
+  INSERT OR IGNORE INTO resource_edges (workspace_id, parent_kind, parent_id, via, child_kind, child_id)
+  SELECT w.workspace_id, 'database', w.database_id, new.record_id,
+    CASE ref.key WHEN 'documentId' THEN 'document' ELSE 'file' END, ref.value
+  FROM workspace_databases w, json_tree(new.record_json) ref
+  WHERE 1 AND w.database_id = new.database_id AND w.archived_at IS NULL
+    AND ref.key IN ('documentId', 'fileId') AND ref.type = 'text' AND ref.value <> ''
+    AND EXISTS (SELECT 1 FROM team_workspaces t WHERE t.workspace_id = w.workspace_id);
+END;
+
+CREATE TRIGGER resource_edges_record_update
+AFTER UPDATE OF record_json, archived_at ON database_records
+BEGIN
+  DELETE FROM resource_edges
+  WHERE parent_kind = 'database' AND parent_id = new.database_id AND via = new.record_id
+    AND workspace_id = (SELECT workspace_id FROM workspace_databases WHERE database_id = new.database_id);
+  INSERT OR IGNORE INTO resource_edges (workspace_id, parent_kind, parent_id, via, child_kind, child_id)
+  SELECT w.workspace_id, 'database', w.database_id, new.record_id,
+    CASE ref.key WHEN 'documentId' THEN 'document' ELSE 'file' END, ref.value
+  FROM workspace_databases w, json_tree(new.record_json) ref
+  WHERE new.archived_at IS NULL AND w.database_id = new.database_id AND w.archived_at IS NULL
+    AND ref.key IN ('documentId', 'fileId') AND ref.type = 'text' AND ref.value <> ''
+    AND EXISTS (SELECT 1 FROM team_workspaces t WHERE t.workspace_id = w.workspace_id);
+END;
+
+CREATE TRIGGER resource_edges_site_delete
+AFTER UPDATE OF status ON workspace_sites
+WHEN new.status <> 'active'
+BEGIN
+  DELETE FROM resource_edges WHERE workspace_id = new.workspace_id AND parent_kind = 'site' AND parent_id = new.site_id;
+END;
+
+CREATE TRIGGER resource_edges_site_design_insert
+AFTER INSERT ON site_designs
+BEGIN
+  DELETE FROM resource_edges WHERE workspace_id = new.workspace_id AND parent_kind = 'site' AND parent_id = new.site_id;
+  INSERT OR IGNORE INTO resource_edges (workspace_id, parent_kind, parent_id, via, child_kind, child_id)
+  SELECT s.workspace_id, 'site', s.site_id, '',
+    CASE ref.key WHEN 'databaseId' THEN 'database' ELSE 'file' END, ref.value
+  FROM site_designs s
+  JOIN workspace_sites ws ON ws.site_id = s.site_id AND ws.status = 'active'
+  JOIN site_design_revisions r ON r.site_id = s.site_id AND r.revision = s.revision,
+    json_tree(r.design_json) ref
+  WHERE s.site_id = new.site_id AND ref.key IN ('fileId', 'databaseId') AND ref.type = 'text' AND ref.value <> ''
+    AND EXISTS (SELECT 1 FROM team_workspaces t WHERE t.workspace_id = s.workspace_id);
+END;
+
+CREATE TRIGGER resource_edges_site_design_update
+AFTER UPDATE OF revision ON site_designs
+BEGIN
+  DELETE FROM resource_edges WHERE workspace_id = new.workspace_id AND parent_kind = 'site' AND parent_id = new.site_id;
+  INSERT OR IGNORE INTO resource_edges (workspace_id, parent_kind, parent_id, via, child_kind, child_id)
+  SELECT s.workspace_id, 'site', s.site_id, '',
+    CASE ref.key WHEN 'databaseId' THEN 'database' ELSE 'file' END, ref.value
+  FROM site_designs s
+  JOIN workspace_sites ws ON ws.site_id = s.site_id AND ws.status = 'active'
+  JOIN site_design_revisions r ON r.site_id = s.site_id AND r.revision = s.revision,
+    json_tree(r.design_json) ref
+  WHERE s.site_id = new.site_id AND ref.key IN ('fileId', 'databaseId') AND ref.type = 'text' AND ref.value <> ''
+    AND EXISTS (SELECT 1 FROM team_workspaces t WHERE t.workspace_id = s.workspace_id);
+END;
+
+CREATE TRIGGER resource_edges_site_revision
+AFTER INSERT ON site_design_revisions
+WHEN new.revision = (SELECT revision FROM site_designs WHERE site_id = new.site_id)
+BEGIN
+  DELETE FROM resource_edges WHERE parent_kind = 'site' AND parent_id = new.site_id
+    AND workspace_id = (SELECT workspace_id FROM site_designs WHERE site_id = new.site_id);
+  INSERT OR IGNORE INTO resource_edges (workspace_id, parent_kind, parent_id, via, child_kind, child_id)
+  SELECT s.workspace_id, 'site', s.site_id, '',
+    CASE ref.key WHEN 'databaseId' THEN 'database' ELSE 'file' END, ref.value
+  FROM site_designs s
+  JOIN workspace_sites ws ON ws.site_id = s.site_id AND ws.status = 'active'
+  JOIN site_design_revisions r ON r.site_id = s.site_id AND r.revision = s.revision,
+    json_tree(r.design_json) ref
+  WHERE s.site_id = new.site_id AND ref.key IN ('fileId', 'databaseId') AND ref.type = 'text' AND ref.value <> ''
+    AND EXISTS (SELECT 1 FROM team_workspaces t WHERE t.workspace_id = s.workspace_id);
+END;
+
+CREATE TRIGGER resource_edges_site_revision_rewrite
+AFTER UPDATE OF design_json ON site_design_revisions
+WHEN new.revision = (SELECT revision FROM site_designs WHERE site_id = new.site_id)
+BEGIN
+  DELETE FROM resource_edges WHERE parent_kind = 'site' AND parent_id = new.site_id
+    AND workspace_id = (SELECT workspace_id FROM site_designs WHERE site_id = new.site_id);
+  INSERT OR IGNORE INTO resource_edges (workspace_id, parent_kind, parent_id, via, child_kind, child_id)
+  SELECT s.workspace_id, 'site', s.site_id, '',
+    CASE ref.key WHEN 'databaseId' THEN 'database' ELSE 'file' END, ref.value
+  FROM site_designs s
+  JOIN workspace_sites ws ON ws.site_id = s.site_id AND ws.status = 'active'
+  JOIN site_design_revisions r ON r.site_id = s.site_id AND r.revision = s.revision,
+    json_tree(r.design_json) ref
+  WHERE s.site_id = new.site_id AND ref.key IN ('fileId', 'databaseId') AND ref.type = 'text' AND ref.value <> ''
+    AND EXISTS (SELECT 1 FROM team_workspaces t WHERE t.workspace_id = s.workspace_id);
+END;
+
+CREATE TRIGGER service_flow_draft_after_insert
+AFTER INSERT ON workspace_service_flow_drafts
+BEGIN
+  INSERT INTO workspace_service_flow_user_event_outbox (workspace_id, user_id, service_id, scope)
+  VALUES (new.workspace_id, new.owner_user_id, new.service_id, 'draft');
+END;
+
+CREATE TRIGGER service_flow_draft_after_update
+AFTER UPDATE ON workspace_service_flow_drafts
+WHEN new.revision <> old.revision OR new.archived_at IS NOT old.archived_at
+BEGIN
+  INSERT INTO workspace_service_flow_user_event_outbox (workspace_id, user_id, service_id, scope)
+  VALUES (new.workspace_id, new.owner_user_id, new.service_id, 'draft');
+END;
+
+CREATE TRIGGER service_flow_run_after_insert
+AFTER INSERT ON workspace_service_flow_runs
+BEGIN
+  INSERT INTO workspace_service_flow_user_event_outbox
+    (workspace_id, user_id, service_id, scope, run_id)
+  SELECT new.workspace_id, w.created_by_user_id, new.service_id, 'runs', new.run_id
+    FROM workspaces w WHERE w.workspace_id = new.workspace_id;
+END;
+
+CREATE TRIGGER service_flow_run_after_update
+AFTER UPDATE ON workspace_service_flow_runs
+WHEN new.updated_at <> old.updated_at
+BEGIN
+  INSERT INTO workspace_service_flow_user_event_outbox
+    (workspace_id, user_id, service_id, scope, run_id)
+  SELECT new.workspace_id, w.created_by_user_id, new.service_id, 'runs', new.run_id
+    FROM workspaces w WHERE w.workspace_id = new.workspace_id;
+END;
+
+CREATE TRIGGER service_inbox_after_insert
+AFTER INSERT ON workspace_service_inbox_items
+BEGIN
+  INSERT INTO workspace_service_flow_user_event_outbox
+    (workspace_id, user_id, service_id, scope, run_id)
+  VALUES (new.workspace_id, new.owner_user_id, new.service_id, 'inbox', new.run_id);
+END;
+
+CREATE TRIGGER service_inbox_after_update
+AFTER UPDATE ON workspace_service_inbox_items
+WHEN new.state <> old.state
+BEGIN
+  INSERT INTO workspace_service_flow_user_event_outbox
+    (workspace_id, user_id, service_id, scope, run_id)
+  VALUES (new.workspace_id, new.owner_user_id, new.service_id, 'inbox', new.run_id);
+END;
+
+CREATE TRIGGER service_trigger_record_after_insert
+AFTER INSERT ON database_records
+WHEN EXISTS (
+  SELECT 1 FROM workspace_service_trigger_subscriptions subscription
+   WHERE subscription.target_id = new.database_id AND subscription.kind IN ('database', 'form')
+)
+BEGIN
+  INSERT INTO workspace_service_trigger_outbox
+    (database_id, record_id, event, before_json, after_json, created_at)
+  VALUES (
+    new.database_id,
+    new.record_id,
+    'added',
+    NULL,
+    new.record_json,
+    CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)
+  );
+END;
+
+CREATE TRIGGER service_trigger_record_after_update
+AFTER UPDATE ON database_records
+WHEN (new.record_json <> old.record_json OR new.archived_at IS NOT old.archived_at)
+  AND EXISTS (
+    SELECT 1 FROM workspace_service_trigger_subscriptions subscription
+     WHERE subscription.target_id = new.database_id AND subscription.kind = 'database'
+  )
+BEGIN
+  INSERT INTO workspace_service_trigger_outbox
+    (database_id, record_id, event, before_json, after_json, created_at)
+  VALUES (
+    new.database_id,
+    new.record_id,
+    CASE
+      WHEN new.archived_at IS NOT NULL AND old.archived_at IS NULL THEN 'deleted'
+      ELSE 'changed'
+    END,
+    old.record_json,
+    new.record_json,
+    CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)
+  );
+END;
+
 CREATE TRIGGER site_authoring_immutable BEFORE UPDATE ON site_authoring_sessions
 WHEN new.session_id IS NOT old.session_id OR new.editor_workspace_id IS NOT old.editor_workspace_id
   OR new.editor_agent_id IS NOT old.editor_agent_id OR new.editor_work_id IS NOT old.editor_work_id
@@ -6649,9 +10563,84 @@ BEGIN
   SELECT RAISE(ABORT, 'site capture is abandoned');
 END;
 
+CREATE TRIGGER site_data_refresh_database_after_update
+AFTER UPDATE ON workspace_databases
+WHEN new.version <> old.version OR new.archived_at IS NOT old.archived_at
+BEGIN
+  INSERT INTO site_data_refreshes
+    (site_id, workspace_id, first_change_at, last_change_at, due_at)
+  SELECT source.site_id, site.workspace_id,
+         CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER),
+         CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER),
+         CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) + 180000
+    FROM site_data_sources source
+    JOIN workspace_sites site ON site.site_id = source.site_id
+   WHERE source.source_kind = 'database' AND source.source_id = new.database_id
+     AND site.status = 'active'
+  ON CONFLICT (site_id) DO UPDATE SET
+    last_change_at = excluded.last_change_at,
+    due_at = MIN(excluded.last_change_at + 180000, site_data_refreshes.first_change_at + 900000);
+END;
+
+CREATE TRIGGER site_data_refresh_document_after_update
+AFTER UPDATE ON workspace_documents
+WHEN new.version <> old.version OR new.status <> old.status
+BEGIN
+  INSERT INTO site_data_refreshes
+    (site_id, workspace_id, first_change_at, last_change_at, due_at)
+  SELECT source.site_id, site.workspace_id,
+         CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER),
+         CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER),
+         CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) + 180000
+    FROM site_data_sources source
+    JOIN workspace_sites site ON site.site_id = source.site_id
+   WHERE source.source_kind = 'document' AND source.source_id = new.document_id
+     AND site.status = 'active'
+  ON CONFLICT (site_id) DO UPDATE SET
+    last_change_at = excluded.last_change_at,
+    due_at = MIN(excluded.last_change_at + 180000, site_data_refreshes.first_change_at + 900000);
+END;
+
+CREATE TRIGGER site_data_refresh_record_after_insert
+AFTER INSERT ON database_records
+BEGIN
+  INSERT INTO site_data_refreshes
+    (site_id, workspace_id, first_change_at, last_change_at, due_at)
+  SELECT source.site_id, site.workspace_id,
+         CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER),
+         CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER),
+         CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) + 180000
+    FROM site_data_sources source
+    JOIN workspace_sites site ON site.site_id = source.site_id
+   WHERE source.source_kind = 'database' AND source.source_id = new.database_id
+     AND site.status = 'active'
+  ON CONFLICT (site_id) DO UPDATE SET
+    last_change_at = excluded.last_change_at,
+    due_at = MIN(excluded.last_change_at + 180000, site_data_refreshes.first_change_at + 900000);
+END;
+
+CREATE TRIGGER site_data_refresh_record_after_update
+AFTER UPDATE ON database_records
+WHEN new.record_json <> old.record_json OR new.archived_at IS NOT old.archived_at
+BEGIN
+  INSERT INTO site_data_refreshes
+    (site_id, workspace_id, first_change_at, last_change_at, due_at)
+  SELECT source.site_id, site.workspace_id,
+         CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER),
+         CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER),
+         CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) + 180000
+    FROM site_data_sources source
+    JOIN workspace_sites site ON site.site_id = source.site_id
+   WHERE source.source_kind = 'database' AND source.source_id = new.database_id
+     AND site.status = 'active'
+  ON CONFLICT (site_id) DO UPDATE SET
+    last_change_at = excluded.last_change_at,
+    due_at = MIN(excluded.last_change_at + 180000, site_data_refreshes.first_change_at + 900000);
+END;
+
 CREATE TRIGGER site_storage_abandoned_after_update
 AFTER UPDATE OF abandoned_at ON site_storage_objects
-WHEN old.abandoned_at IS NULL AND new.abandoned_at IS NOT NULL
+WHEN old.abandoned_at IS NULL AND new.abandoned_at IS NOT NULL AND old.released_at IS NULL
 BEGIN
   UPDATE workspace_file_usage SET
     accepted_bytes = accepted_bytes - CASE WHEN old.status = 'retained' THEN old.byte_size ELSE 0 END,
@@ -6695,6 +10684,13 @@ BEGIN
   );
 END;
 
+CREATE TRIGGER site_storage_deleted_site_before_insert
+BEFORE INSERT ON site_storage_objects
+WHEN EXISTS (SELECT 1 FROM workspace_sites WHERE site_id = new.site_id AND status = 'deleted')
+BEGIN
+  SELECT RAISE(ABORT, 'site is deleted');
+END;
+
 CREATE TRIGGER site_storage_identity_before_update
 BEFORE UPDATE ON site_storage_objects
 WHEN old.bucket_kind <> new.bucket_kind OR old.object_key <> new.object_key
@@ -6709,6 +10705,24 @@ CREATE TRIGGER site_storage_no_delete
 BEFORE DELETE ON site_storage_objects
 BEGIN
   SELECT RAISE(ABORT, 'site storage requires explicit reference-checked abandonment');
+END;
+
+CREATE TRIGGER site_storage_release_after_update
+AFTER UPDATE OF released_at ON site_storage_objects
+WHEN old.released_at IS NULL AND new.released_at IS NOT NULL AND old.abandoned_at IS NULL
+BEGIN
+  UPDATE workspace_file_usage SET
+    accepted_bytes = MAX(0, accepted_bytes - CASE WHEN old.status = 'retained' THEN old.byte_size ELSE 0 END),
+    reserved_bytes = MAX(0, reserved_bytes - CASE WHEN old.status = 'reserved' THEN old.byte_size ELSE 0 END),
+    updated_at = new.updated_at
+  WHERE workspace_id = old.workspace_id;
+END;
+
+CREATE TRIGGER site_storage_released_before_update
+BEFORE UPDATE OF status ON site_storage_objects
+WHEN old.released_at IS NOT NULL AND new.status <> old.status
+BEGIN
+  SELECT RAISE(ABORT, 'site storage was released with its deleted site');
 END;
 
 CREATE TRIGGER site_storage_reserve_after_insert
@@ -6738,6 +10752,58 @@ CREATE TRIGGER success_billing_no_historical_operation BEFORE INSERT ON success_
 WHEN EXISTS (SELECT 1 FROM paid_work_operations WHERE operation_id=NEW.operation_id)
 BEGIN SELECT RAISE(ABORT, 'success_billing_historical_operation_conflict'); END;
 
+CREATE TRIGGER team_workspace_members_authority_insert
+AFTER INSERT ON team_workspace_members
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision) VALUES (NEW.workspace_id, 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
+CREATE TRIGGER team_workspace_members_authority_update
+AFTER UPDATE ON team_workspace_members
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision) VALUES (NEW.workspace_id, 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
+CREATE TRIGGER team_workspaces_slug_claim_insert
+AFTER INSERT ON team_workspaces
+WHEN new.slug IS NOT NULL
+BEGIN
+  DELETE FROM workspace_former_slugs WHERE slug = new.slug;
+END;
+
+CREATE TRIGGER team_workspaces_slug_claim_update
+AFTER UPDATE OF slug ON team_workspaces
+WHEN new.slug IS NOT NULL
+BEGIN
+  DELETE FROM workspace_former_slugs WHERE slug = new.slug;
+END;
+
+CREATE TRIGGER team_workspaces_slug_insert
+BEFORE INSERT ON team_workspaces
+WHEN new.slug IS NOT NULL AND EXISTS (SELECT 1 FROM user_profiles WHERE username = new.slug)
+BEGIN
+  SELECT RAISE(ABORT, 'workspace slug is taken');
+END;
+
+CREATE TRIGGER team_workspaces_slug_retire
+AFTER UPDATE OF slug ON team_workspaces
+WHEN old.slug IS NOT NULL AND old.slug IS NOT new.slug
+BEGIN
+  INSERT INTO workspace_former_slugs (slug, workspace_id, retired_at)
+  VALUES (old.slug, old.workspace_id, CAST(strftime('%s', 'now') AS INTEGER) * 1000)
+  ON CONFLICT (slug) DO UPDATE SET
+    workspace_id = excluded.workspace_id, retired_at = excluded.retired_at;
+END;
+
+CREATE TRIGGER team_workspaces_slug_update
+BEFORE UPDATE OF slug ON team_workspaces
+WHEN new.slug IS NOT NULL AND EXISTS (SELECT 1 FROM user_profiles WHERE username = new.slug)
+BEGIN
+  SELECT RAISE(ABORT, 'workspace slug is taken');
+END;
+
 CREATE TRIGGER user_event_account_preferences_after_insert
 AFTER INSERT ON owner_preferences
 BEGIN
@@ -6750,6 +10816,7 @@ AFTER UPDATE ON owner_preferences
 WHEN new.timezone <> old.timezone
   OR new.automatic_time_zone <> old.automatic_time_zone
   OR new.language <> old.language
+  OR new.reply_language <> old.reply_language
   OR new.status <> old.status
 BEGIN
   INSERT INTO application_user_event_outbox (workspace_id, user_id, payload_kind)
@@ -6797,10 +10864,34 @@ END;
 
 CREATE TRIGGER user_event_calendar_integration_after_update
 AFTER UPDATE ON calendar_integrations
-WHEN new.status <> old.status OR new.synced_at IS NOT old.synced_at
+WHEN new.status <> old.status
+  OR new.synced_at IS NOT old.synced_at
+  OR new.default_for_new_events <> old.default_for_new_events
 BEGIN
   INSERT INTO calendar_event_user_event_outbox (workspace_id, user_id)
   VALUES (new.owner_id, new.owner_id);
+END;
+
+CREATE TRIGGER user_event_dashboard_after_insert
+AFTER INSERT ON workspace_dashboards
+BEGIN
+  INSERT INTO workspace_resource_user_event_outbox
+    (workspace_id, user_id, resource_kind, resource_id)
+  SELECT new.workspace_id, membership.user_id, 'dashboard', new.dashboard_id
+    FROM workspace_memberships membership
+   WHERE membership.workspace_id = new.workspace_id AND membership.status = 'active';
+END;
+
+CREATE TRIGGER user_event_dashboard_after_update
+AFTER UPDATE ON workspace_dashboards
+WHEN new.current_version <> old.current_version OR new.archived_at IS NOT old.archived_at
+  OR new.title <> old.title
+BEGIN
+  INSERT INTO workspace_resource_user_event_outbox
+    (workspace_id, user_id, resource_kind, resource_id)
+  SELECT new.workspace_id, membership.user_id, 'dashboard', new.dashboard_id
+    FROM workspace_memberships membership
+   WHERE membership.workspace_id = new.workspace_id AND membership.status = 'active';
 END;
 
 CREATE TRIGGER user_event_database_after_insert
@@ -6861,11 +10952,33 @@ END;
 CREATE TRIGGER user_event_design_after_update
 AFTER UPDATE ON carousels
 WHEN new.workspace_id IS NOT NULL
-  AND (new.revision <> old.revision OR new.deleted_at IS NOT old.deleted_at)
+  AND (new.revision <> old.revision OR new.updated_at <> old.updated_at
+       OR new.deleted_at IS NOT old.deleted_at)
 BEGIN
   INSERT INTO workspace_resource_user_event_outbox
     (workspace_id, user_id, resource_kind, resource_id)
   VALUES (new.workspace_id, new.owner_id, 'design', new.carousel_id);
+END;
+
+CREATE TRIGGER user_event_document_after_insert
+AFTER INSERT ON workspace_documents
+BEGIN
+  INSERT INTO workspace_resource_user_event_outbox
+    (workspace_id, user_id, resource_kind, resource_id)
+  SELECT new.workspace_id, membership.user_id, 'document', new.document_id
+    FROM workspace_memberships membership
+   WHERE membership.workspace_id = new.workspace_id AND membership.status = 'active';
+END;
+
+CREATE TRIGGER user_event_document_after_update
+AFTER UPDATE ON workspace_documents
+WHEN new.version <> old.version OR new.status <> old.status
+BEGIN
+  INSERT INTO workspace_resource_user_event_outbox
+    (workspace_id, user_id, resource_kind, resource_id)
+  SELECT new.workspace_id, membership.user_id, 'document', new.document_id
+    FROM workspace_memberships membership
+   WHERE membership.workspace_id = new.workspace_id AND membership.status = 'active';
 END;
 
 CREATE TRIGGER user_event_form_after_insert
@@ -6899,6 +11012,22 @@ END;
 CREATE TRIGGER user_event_memory_after_update
 AFTER UPDATE ON memory_records
 WHEN new.version <> old.version
+BEGIN
+  INSERT INTO application_user_event_outbox (workspace_id, user_id, payload_kind)
+  VALUES (new.owner_id, new.owner_id, 'memories');
+END;
+
+CREATE TRIGGER user_event_memory_node_after_insert
+AFTER INSERT ON memory_nodes
+WHEN new.origin != 'import'
+BEGIN
+  INSERT INTO application_user_event_outbox (workspace_id, user_id, payload_kind)
+  VALUES (new.owner_id, new.owner_id, 'memories');
+END;
+
+CREATE TRIGGER user_event_memory_node_after_update
+AFTER UPDATE ON memory_nodes
+WHEN new.version <> old.version OR coalesce(new.valid_to, 0) <> coalesce(old.valid_to, 0)
 BEGIN
   INSERT INTO application_user_event_outbox (workspace_id, user_id, payload_kind)
   VALUES (new.owner_id, new.owner_id, 'memories');
@@ -7062,14 +11191,131 @@ BEGIN
     );
 END;
 
-CREATE TRIGGER web_search_operations_authoritative_owner
-  BEFORE INSERT ON web_search_operations
-  WHEN NOT EXISTS (SELECT 1 FROM paid_work_operations WHERE operation_id = NEW.operation_id)
-    AND NOT EXISTS (SELECT 1 FROM success_billing_operations
-      WHERE operation_id = NEW.operation_id AND kind = 'web-search')
-  BEGIN
-    SELECT RAISE(ABORT, 'web search operation requires a retained paid owner');
-  END;
+CREATE TRIGGER user_profiles_username_claim_insert
+AFTER INSERT ON user_profiles
+BEGIN
+  DELETE FROM workspace_former_slugs WHERE slug = new.username;
+END;
+
+CREATE TRIGGER user_profiles_username_claim_update
+AFTER UPDATE OF username ON user_profiles
+BEGIN
+  DELETE FROM workspace_former_slugs WHERE slug = new.username;
+END;
+
+CREATE TRIGGER user_profiles_username_namespace_insert
+BEFORE INSERT ON user_profiles
+WHEN EXISTS (
+  SELECT 1 FROM marketplace_authors
+  WHERE handle = new.username AND owner_user_id <> new.user_id
+) OR EXISTS (
+  SELECT 1 FROM marketplace_skill_definitions
+  WHERE publisher_namespace = new.username AND trust_class = 'supernala-curated'
+)
+BEGIN
+  SELECT RAISE(ABORT, 'username is taken');
+END;
+
+CREATE TRIGGER user_profiles_username_namespace_update
+BEFORE UPDATE OF username ON user_profiles
+WHEN EXISTS (
+  SELECT 1 FROM marketplace_authors
+  WHERE handle = new.username AND owner_user_id <> new.user_id
+) OR EXISTS (
+  SELECT 1 FROM marketplace_skill_definitions
+  WHERE publisher_namespace = new.username AND trust_class = 'supernala-curated'
+)
+BEGIN
+  SELECT RAISE(ABORT, 'username is taken');
+END;
+
+CREATE TRIGGER user_profiles_username_retire
+AFTER UPDATE OF username ON user_profiles
+WHEN old.username IS NOT new.username
+BEGIN
+  INSERT INTO workspace_former_slugs (slug, workspace_id, retired_at)
+  VALUES (old.username, old.user_id, CAST(strftime('%s', 'now') AS INTEGER) * 1000)
+  ON CONFLICT (slug) DO UPDATE SET
+    workspace_id = excluded.workspace_id, retired_at = excluded.retired_at;
+END;
+
+CREATE TRIGGER user_profiles_username_workspace_slug_insert
+BEFORE INSERT ON user_profiles
+WHEN EXISTS (SELECT 1 FROM team_workspaces WHERE slug = new.username)
+BEGIN
+  SELECT RAISE(ABORT, 'username is taken');
+END;
+
+CREATE TRIGGER user_profiles_username_workspace_slug_update
+BEFORE UPDATE OF username ON user_profiles
+WHEN EXISTS (SELECT 1 FROM team_workspaces WHERE slug = new.username)
+BEGIN
+  SELECT RAISE(ABORT, 'username is taken');
+END;
+
+CREATE TRIGGER watch_profile_drop_on_disconnect
+AFTER UPDATE OF status ON plugin_connections
+WHEN new.status = 'disconnected' AND old.status <> 'disconnected'
+BEGIN
+  DELETE FROM watch_profile_queue WHERE connection_id = new.connection_id;
+END;
+
+CREATE TRIGGER watch_profile_on_connection_ready_insert
+AFTER INSERT ON plugin_connections
+WHEN new.status = 'ready'
+BEGIN
+  INSERT INTO watch_profile_queue (connection_id, workspace_id, queued_at, attempts, next_attempt_at)
+  SELECT new.connection_id, a.workspace_id, CAST(strftime('%s', 'now') AS INTEGER) * 1000, 0,
+    CAST(strftime('%s', 'now') AS INTEGER) * 1000
+  FROM workspace_plugin_activations a WHERE a.activation_id = new.activation_id
+  ON CONFLICT (connection_id) DO UPDATE SET attempts = 0, next_attempt_at = excluded.next_attempt_at;
+END;
+
+CREATE TRIGGER watch_profile_on_connection_ready_update
+AFTER UPDATE OF status ON plugin_connections
+WHEN new.status = 'ready' AND old.status <> 'ready'
+BEGIN
+  INSERT INTO watch_profile_queue (connection_id, workspace_id, queued_at, attempts, next_attempt_at)
+  SELECT new.connection_id, a.workspace_id, CAST(strftime('%s', 'now') AS INTEGER) * 1000, 0,
+    CAST(strftime('%s', 'now') AS INTEGER) * 1000
+  FROM workspace_plugin_activations a WHERE a.activation_id = new.activation_id
+  ON CONFLICT (connection_id) DO UPDATE SET attempts = 0, next_attempt_at = excluded.next_attempt_at;
+END;
+
+CREATE TRIGGER watch_profile_on_declaration_published
+AFTER INSERT ON plugin_behavior_declarations
+BEGIN
+  INSERT INTO watch_profile_queue (connection_id, workspace_id, queued_at, attempts, next_attempt_at)
+  SELECT c.connection_id, a.workspace_id, CAST(strftime('%s', 'now') AS INTEGER) * 1000, 0,
+    CAST(strftime('%s', 'now') AS INTEGER) * 1000
+  FROM plugin_connections c
+  JOIN workspace_plugin_activations a ON a.activation_id = c.activation_id
+  JOIN plugin_installations i ON i.installation_id = a.installation_id
+  JOIN plugin_versions v ON v.plugin_version_id = i.plugin_version_id
+  WHERE v.plugin_definition_id = new.plugin_definition_id
+    AND c.status = 'ready' AND a.status = 'active' AND i.status = 'active'
+  ON CONFLICT (connection_id) DO UPDATE SET attempts = 0, next_attempt_at = excluded.next_attempt_at;
+END;
+
+CREATE TRIGGER watch_profile_on_poll_reactivated
+AFTER UPDATE OF status ON plugin_behavior_source_registrations
+WHEN new.kind = 'poll' AND new.status = 'active' AND old.status <> 'active'
+BEGIN
+  INSERT INTO watch_profile_queue (connection_id, workspace_id, queued_at, attempts, next_attempt_at)
+  VALUES (new.connection_id, new.workspace_id, CAST(strftime('%s', 'now') AS INTEGER) * 1000, 0,
+    CAST(strftime('%s', 'now') AS INTEGER) * 1000)
+  ON CONFLICT (connection_id) DO UPDATE SET attempts = 0, next_attempt_at = excluded.next_attempt_at;
+END;
+
+CREATE TRIGGER watch_profile_on_poll_registered
+AFTER INSERT ON plugin_behavior_source_registrations
+WHEN new.kind = 'poll' AND new.status = 'active'
+BEGIN
+  INSERT INTO watch_profile_queue (connection_id, workspace_id, queued_at, attempts, next_attempt_at)
+  VALUES (new.connection_id, new.workspace_id, CAST(strftime('%s', 'now') AS INTEGER) * 1000, 0,
+    CAST(strftime('%s', 'now') AS INTEGER) * 1000)
+  ON CONFLICT (connection_id) DO UPDATE SET attempts = 0, next_attempt_at = excluded.next_attempt_at;
+END;
 
 CREATE TRIGGER work_memory_search_insert AFTER INSERT ON work_memory_search_records
 WHEN new.status = 'active' BEGIN
@@ -7132,6 +11378,29 @@ BEGIN
   WHERE profile.agent_id = new.agent_id AND profile.status = 'active';
 END;
 
+CREATE TRIGGER workspace_agents_authority_delete
+AFTER DELETE ON workspace_agents
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision) VALUES (OLD.workspace_id, 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
+CREATE TRIGGER workspace_agents_authority_insert
+AFTER INSERT ON workspace_agents
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision) VALUES (NEW.workspace_id, 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
+CREATE TRIGGER workspace_agents_authority_update
+AFTER UPDATE ON workspace_agents
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision) VALUES (OLD.workspace_id, 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+  INSERT INTO workspace_authority_revisions (workspace_id, revision) VALUES (NEW.workspace_id, 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
 CREATE TRIGGER workspace_billing_account_after_workspace_insert
 AFTER INSERT ON workspaces
 BEGIN
@@ -7147,7 +11416,7 @@ BEGIN
   UPDATE workspace_file_usage
   SET limit_bytes = CASE
         WHEN new.plan_status <> 'active' THEN 2000000000
-        WHEN new.plan = 'plus' THEN 20000000000
+        WHEN new.plan IN ('plus', 'team') THEN 20000000000
         WHEN new.plan = 'standard' THEN 10000000000
         ELSE 2000000000
       END,
@@ -7329,6 +11598,29 @@ CREATE TRIGGER workspace_computer_snapshot_searches_no_delete
 BEFORE DELETE ON workspace_computer_snapshot_searches
 BEGIN
   SELECT RAISE(ABORT, 'workspace computer snapshot searches are retained in v0');
+END;
+
+CREATE TRIGGER workspace_conversation_kinds_authority_delete
+AFTER DELETE ON workspace_conversation_kinds
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision) VALUES (OLD.workspace_id, 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
+CREATE TRIGGER workspace_conversation_kinds_authority_insert
+AFTER INSERT ON workspace_conversation_kinds
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision) VALUES (NEW.workspace_id, 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
+CREATE TRIGGER workspace_conversation_kinds_authority_update
+AFTER UPDATE ON workspace_conversation_kinds
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision) VALUES (OLD.workspace_id, 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+  INSERT INTO workspace_authority_revisions (workspace_id, revision) VALUES (NEW.workspace_id, 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
 END;
 
 CREATE TRIGGER workspace_file_grant_no_tombstone_insert
@@ -7646,6 +11938,29 @@ BEGIN
     (new.workspace_id, 0, 0, 2000000000, new.updated_at);
 END;
 
+CREATE TRIGGER workspace_memberships_authority_delete
+AFTER DELETE ON workspace_memberships
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision) VALUES (OLD.workspace_id, 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
+CREATE TRIGGER workspace_memberships_authority_insert
+AFTER INSERT ON workspace_memberships
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision) VALUES (NEW.workspace_id, 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
+CREATE TRIGGER workspace_memberships_authority_update
+AFTER UPDATE OF status, role, version, workspace_id, user_id ON workspace_memberships
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision) VALUES (OLD.workspace_id, 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+  INSERT INTO workspace_authority_revisions (workspace_id, revision) VALUES (NEW.workspace_id, 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
 CREATE TRIGGER workspace_message_search_fts_delete
 AFTER DELETE ON workspace_message_search_records
 BEGIN
@@ -7669,6 +11984,87 @@ BEGIN
     (message_id, conversation_id, owner_id, visible_content)
   VALUES
     (new.message_id, new.conversation_id, new.owner_id, new.visible_content);
+END;
+
+CREATE TRIGGER workspace_observation_erase_on_calendar_forget
+AFTER DELETE ON calendar_integrations
+BEGIN
+  INSERT INTO workspace_observation_erasures (workspace_id, connection_id, reason, queued_at)
+  VALUES (old.owner_id, 'calendar:' || old.integration_id, 'disconnected',
+    CAST(strftime('%s', 'now') AS INTEGER) * 1000);
+END;
+
+CREATE TRIGGER workspace_observation_erase_on_deactivation
+AFTER UPDATE OF status ON workspace_plugin_activations
+WHEN new.status = 'deactivated' AND old.status <> 'deactivated'
+BEGIN
+  INSERT INTO workspace_observation_erasures (workspace_id, connection_id, reason, queued_at)
+  SELECT new.workspace_id, c.connection_id, 'uninstalled', CAST(strftime('%s', 'now') AS INTEGER) * 1000
+  FROM plugin_connections c WHERE c.activation_id = new.activation_id;
+END;
+
+CREATE TRIGGER workspace_observation_erase_on_disconnect
+AFTER UPDATE OF status ON plugin_connections
+WHEN new.status = 'disconnected' AND old.status <> 'disconnected'
+BEGIN
+  INSERT INTO workspace_observation_erasures (workspace_id, connection_id, reason, queued_at)
+  SELECT a.workspace_id, new.connection_id, 'disconnected', CAST(strftime('%s', 'now') AS INTEGER) * 1000
+  FROM workspace_plugin_activations a WHERE a.activation_id = new.activation_id;
+END;
+
+CREATE TRIGGER workspace_observation_erase_on_last_grant
+AFTER UPDATE OF status ON agent_plugin_grants
+WHEN new.status = 'revoked' AND old.status = 'active'
+  AND NOT EXISTS (
+    SELECT 1 FROM agent_plugin_grants other
+    WHERE other.connection_id = new.connection_id AND other.status = 'active'
+  )
+BEGIN
+  INSERT INTO workspace_observation_erasures (workspace_id, connection_id, reason, queued_at)
+  VALUES (new.workspace_id, new.connection_id, 'last-grant-revoked',
+    CAST(strftime('%s', 'now') AS INTEGER) * 1000);
+END;
+
+CREATE TRIGGER workspace_observation_erase_on_uninstall
+AFTER UPDATE OF status ON plugin_installations
+WHEN new.status <> 'active' AND old.status = 'active'
+BEGIN
+  INSERT INTO workspace_observation_erasures (workspace_id, connection_id, reason, queued_at)
+  SELECT a.workspace_id, c.connection_id, 'uninstalled', CAST(strftime('%s', 'now') AS INTEGER) * 1000
+  FROM workspace_plugin_activations a
+  JOIN plugin_connections c ON c.activation_id = a.activation_id
+  WHERE a.installation_id = new.installation_id;
+END;
+
+CREATE TRIGGER workspace_observation_erase_on_workspace_delete
+AFTER UPDATE OF status ON workspaces
+WHEN new.status = 'soft-deleted' AND old.status <> 'soft-deleted'
+BEGIN
+  INSERT INTO workspace_observation_erasures (workspace_id, connection_id, reason, queued_at)
+  VALUES (new.workspace_id, NULL, 'workspace-deleted', CAST(strftime('%s', 'now') AS INTEGER) * 1000);
+END;
+
+CREATE TRIGGER workspace_plugin_activations_authority_delete
+AFTER DELETE ON workspace_plugin_activations
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision) VALUES (OLD.workspace_id, 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
+CREATE TRIGGER workspace_plugin_activations_authority_insert
+AFTER INSERT ON workspace_plugin_activations
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision) VALUES (NEW.workspace_id, 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
+CREATE TRIGGER workspace_plugin_activations_authority_update
+AFTER UPDATE OF status, revision, workspace_id ON workspace_plugin_activations
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision) VALUES (OLD.workspace_id, 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+  INSERT INTO workspace_authority_revisions (workspace_id, revision) VALUES (NEW.workspace_id, 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
 END;
 
 CREATE TRIGGER workspace_reference_directory_agent_delete
@@ -7734,6 +12130,59 @@ AFTER INSERT ON workspaces
 BEGIN
   INSERT INTO workspace_reference_directory_revisions (workspace_id, revision)
   VALUES (new.workspace_id, 1);
+END;
+
+CREATE TRIGGER workspace_secrets_kind_one_way
+BEFORE UPDATE OF kind ON workspace_secrets
+WHEN OLD.kind = 'secret' AND NEW.kind <> 'secret'
+BEGIN
+  SELECT RAISE(ABORT, 'A Vault Secret cannot become a Variable');
+END;
+
+CREATE TRIGGER workspace_secrets_personal_owner_insert
+BEFORE INSERT ON workspace_secrets
+WHEN NEW.visibility = 'personal' AND NEW.owner_user_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'A personal Vault entry needs an owner');
+END;
+
+CREATE TRIGGER workspace_secrets_personal_owner_update
+BEFORE UPDATE OF visibility, owner_user_id ON workspace_secrets
+WHEN NEW.visibility = 'personal' AND NEW.owner_user_id IS NULL
+BEGIN
+  SELECT RAISE(ABORT, 'A personal Vault entry needs an owner');
+END;
+
+CREATE TRIGGER workspace_secrets_vault_version_insert
+AFTER INSERT ON workspace_secrets
+BEGIN
+  INSERT INTO workspace_vault_versions (workspace_id, version, ever_maskable)
+  VALUES (NEW.workspace_id, 1, NEW.kind = 'variable' AND COALESCE(NEW.sensitive, 0) = 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET
+    version = version + 1,
+    ever_maskable = MAX(ever_maskable, excluded.ever_maskable);
+END;
+
+CREATE TRIGGER workspace_secrets_vault_version_update
+AFTER UPDATE ON workspace_secrets
+BEGIN
+  INSERT INTO workspace_vault_versions (workspace_id, version, ever_maskable)
+  VALUES (NEW.workspace_id, 1, NEW.kind = 'variable' AND COALESCE(NEW.sensitive, 0) = 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET
+    version = version + 1,
+    ever_maskable = MAX(ever_maskable, excluded.ever_maskable);
+END;
+
+CREATE TRIGGER workspace_site_deleted_after_update
+AFTER UPDATE OF status ON workspace_sites
+WHEN old.status = 'active' AND new.status = 'deleted'
+BEGIN
+  UPDATE workspace_sites SET deleted_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000
+  WHERE site_id = new.site_id;
+  UPDATE site_storage_objects
+  SET released_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000,
+      updated_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000
+  WHERE workspace_id = new.workspace_id AND site_id = new.site_id AND released_at IS NULL;
 END;
 
 CREATE TRIGGER workspace_skill_content_requires_version
@@ -7831,4 +12280,29 @@ AFTER UPDATE OF limit_bytes ON workspace_file_usage
 WHEN old.limit_bytes <> new.limit_bytes
 BEGIN
   UPDATE workspace_file_usage SET limit_version = old.limit_version + 1 WHERE workspace_id = new.workspace_id;
+END;
+
+CREATE TRIGGER workspaces_authority_update
+AFTER UPDATE OF status ON workspaces
+BEGIN
+  INSERT INTO workspace_authority_revisions (workspace_id, revision) VALUES (NEW.workspace_id, 1)
+  ON CONFLICT (workspace_id) DO UPDATE SET revision = revision + 1;
+END;
+
+CREATE TRIGGER x_connections_after_account_soft_delete_insert
+AFTER INSERT ON owner_preferences
+WHEN new.status = 'soft-deleted'
+BEGIN
+  UPDATE x_connections
+  SET status = 'revoked', updated_at = COALESCE(new.deactivated_at, updated_at)
+  WHERE user_id = new.owner_id AND status = 'active';
+END;
+
+CREATE TRIGGER x_connections_after_account_soft_delete_update
+AFTER UPDATE OF status ON owner_preferences
+WHEN new.status = 'soft-deleted' AND old.status <> 'soft-deleted'
+BEGIN
+  UPDATE x_connections
+  SET status = 'revoked', updated_at = COALESCE(new.deactivated_at, updated_at)
+  WHERE user_id = new.owner_id AND status = 'active';
 END;
