@@ -329,7 +329,9 @@ export const OAuthTokenPolicy = Schema.Struct({
     ),
   ),
   grantedScopes: Schema.Struct({
-    whenPresent: Schema.Literal("exact-match"),
+    // "requested-subset" admits a provider whose consent can narrow the grant (Cloudflare's MCP
+    // consent lets the Owner remove scopes); the application records the non-empty subset.
+    whenPresent: Schema.Literals(["exact-match", "requested-subset"]),
     whenOmitted: Schema.Literal("requested-scopes"),
     separator: Schema.optionalKey(Schema.Literal(",")),
     implicitScopes: Schema.optionalKey(OAuthScopeSet),

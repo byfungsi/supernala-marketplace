@@ -4888,7 +4888,7 @@
                   "properties": {
                     "whenPresent": {
                       "type": "string",
-                      "enum": ["exact-match"]
+                      "enum": ["exact-match", "requested-subset"]
                     },
                     "whenOmitted": {
                       "type": "string",
@@ -5416,7 +5416,7 @@
                   "properties": {
                     "whenPresent": {
                       "type": "string",
-                      "enum": ["exact-match"]
+                      "enum": ["exact-match", "requested-subset"]
                     },
                     "whenOmitted": {
                       "type": "string",

@@ -1,29 +1,29 @@
 {
   "schemaVersion": 1,
   "status": "reviewed-publishable",
-  "id": "supernala-public:supernala:cloudflare@1.0.0",
+  "id": "supernala-public:supernala:cloudflare@1.0.1",
   "marketplaceId": "supernala-public",
   "publisherNamespace": "supernala",
   "pluginSlug": "cloudflare",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": "Cloudflare",
   "description": "Curated Cloudflare API hosted MCP integration",
   "license": "LicenseRef-Provider-Service",
   "runtime": {
     "_tag": "ManagedRemoteMcp",
     "kind": "managed-remote-mcp",
-    "endpointRegistrationId": "cloudflare-mcp-v1",
-    "providerRegistrationId": "cloudflare-oauth-v1",
+    "endpointRegistrationId": "cloudflare-mcp-v2",
+    "providerRegistrationId": "cloudflare-oauth-v2",
     "transport": "streamable-http"
   },
   "endpoint": "https://mcp.cloudflare.com/mcp",
   "oauthRegistrationMode": "dynamic",
-  "providerDefinitionDigest": "7874e7677a8a0b3862e515d3ccf3ad7087f8414b95d7c3958606ea44b0baf7d8",
+  "providerDefinitionDigest": "41526343df47019969b2adefff977616d7cdbdd4477cb22838d3e5b2c3e76576",
   "authStrategy": {
     "schemaVersion": 1,
     "profile": "mcp-oauth",
-    "providerRegistrationId": "cloudflare-oauth-v1",
-    "providerDefinitionDigest": "7874e7677a8a0b3862e515d3ccf3ad7087f8414b95d7c3958606ea44b0baf7d8",
+    "providerRegistrationId": "cloudflare-oauth-v2",
+    "providerDefinitionDigest": "41526343df47019969b2adefff977616d7cdbdd4477cb22838d3e5b2c3e76576",
     "requestedScopes": [
       "account-analytics.read",
       "account-settings.read",
@@ -201,7 +201,7 @@
         "maximumSeconds": 86400
       },
       "grantedScopes": {
-        "whenPresent": "exact-match",
+        "whenPresent": "requested-subset",
         "whenOmitted": "requested-scopes"
       },
       "initialRefreshToken": "required",

@@ -751,7 +751,7 @@ describe("authority and protocol gates", () => {
     expect(decoded.success.scopes).not.toContain("zone.write");
     expect(decoded.success.authStrategy).toMatchObject({
       profile: "mcp-oauth",
-      providerRegistrationId: "cloudflare-oauth-v1",
+      providerRegistrationId: "cloudflare-oauth-v2",
       requestedScopes: decoded.success.scopes,
       clientRegistration: {
         kind: "dynamic",
@@ -774,6 +774,11 @@ describe("authority and protocol gates", () => {
       authorizationResponseIssuer: "required",
       pkce: { method: "S256" },
       scopes: decoded.success.scopes,
+      // Cloudflare's consent lets the Owner remove scopes; 1.0.1 records the narrowed grant
+      // instead of failing the connection, and still refuses a scope it never requested.
+      tokens: {
+        grantedScopes: { whenPresent: "requested-subset", whenOmitted: "requested-scopes" },
+      },
     });
     if (decoded.success.oauthProviderDefinition === undefined) return;
     expect(decoded.success.providerDefinitionDigest).toBe(
