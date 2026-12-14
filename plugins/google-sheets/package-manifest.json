@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "id": "google-sheets",
   "publisher": "supernala",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "name": "Google Sheets",
-  "description": "Google Sheets search, cell reading, range updates, row appending, sheet adding and creation",
+  "description": "Google Sheets search, cell reading, range updates, row appending and creation",
   "license": "MIT",
   "licenseEvidence": {
     "kind": "spdx-mit-full-text",

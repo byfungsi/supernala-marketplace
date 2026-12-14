@@ -1,0 +1,449 @@
+{
+  "schemaVersion": 1,
+  "identity": {
+    "marketplaceId": "supernala-public",
+    "publisherNamespace": "supernala",
+    "pluginSlug": "google-sheets",
+    "semanticVersion": "1.1.1"
+  },
+  "reviewId": "google-sheets-1.1.1-add-sheet-v1",
+  "reviewer": "Owner (Muhammad Hanif) reviewed and approved the source and authority on 2026-12-14; drafted by Claude Code",
+  "reviewedAt": 1797259362551,
+  "sourceInputDigest": "5d63fe0984b3d0fbcd24fa3398b78f35907daff31d86d8dd4132465c29d165e1",
+  "artifactDigest": "00cfabdecabe65b6b542ce9d1a218ff80fd2447544ff376494c631ebee6b39b7",
+  "authentication": {
+    "kind": "oauth",
+    "providerRegistration": "google-sheets-rest-v1",
+    "providerDefinitionDigest": "f6c2edd3166ad6f16a5360f2e425440e9ebfbeb6fe3157db4b9bef8d8f1da69f",
+    "requestedScopes": [
+      "email",
+      "https://www.googleapis.com/auth/drive.metadata.readonly",
+      "https://www.googleapis.com/auth/spreadsheets",
+      "openid"
+    ],
+    "credentialDelivery": "short-lived-access-token-only"
+  },
+  "catalogDigest": "d6e7c99f9818465c69c2e698b24a8df5e00602a2a40e4b4b9577c87811573d95",
+  "configDigest": "7dd8b6b255b2be5cdf9aabcab5a2813167e38e3cbe58d2de6bd146c65dbeb334",
+  "provenanceDigest": "aa04bccaf3cc96e1348f881ca28e997dbcc8bb1a8ffc57df496879cf5d31ccd0",
+  "authorityBeforeIdentity": {
+    "marketplaceId": "supernala-public",
+    "publisherNamespace": "supernala",
+    "pluginSlug": "google-sheets",
+    "semanticVersion": "1.0.0"
+  },
+  "authorityBeforeReleaseDigest": "46df060010873024f10b5c17b6a02761db2b6af619698bc20f53b01817dd5ffc",
+  "authorityBefore": {
+    "runtimeKind": "managed-package",
+    "authenticationKind": "oauth",
+    "requestedScopes": [
+      "email",
+      "https://www.googleapis.com/auth/drive.metadata.readonly",
+      "https://www.googleapis.com/auth/spreadsheets",
+      "openid"
+    ],
+    "endpoint": null,
+    "endpointRegistrationId": null,
+    "providerRegistrationId": "google-sheets-rest-v1",
+    "providerDefinitionDigest": "f6c2edd3166ad6f16a5360f2e425440e9ebfbeb6fe3157db4b9bef8d8f1da69f",
+    "tools": [
+      {
+        "id": "google-sheets.search_spreadsheets",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "modifiedAfter": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z)?$"
+            },
+            "pageSize": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "pageToken": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "google-sheets.get_spreadsheet",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "spreadsheetId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          },
+          "required": ["spreadsheetId"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "google-sheets.read_range",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "spreadsheetId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "range": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "values": {
+              "type": "string",
+              "enum": ["displayed", "raw", "formulas"]
+            }
+          },
+          "required": ["spreadsheetId", "range"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "google-sheets.update_range",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "spreadsheetId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "range": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "rows": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1000,
+              "items": {
+                "type": "array",
+                "maxItems": 100,
+                "items": {
+                  "type": "string",
+                  "maxLength": 50000
+                }
+              }
+            }
+          },
+          "required": ["spreadsheetId", "range", "rows"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "google-sheets.append_rows",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "spreadsheetId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "range": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "rows": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1000,
+              "items": {
+                "type": "array",
+                "maxItems": 100,
+                "items": {
+                  "type": "string",
+                  "maxLength": 50000
+                }
+              }
+            }
+          },
+          "required": ["spreadsheetId", "range", "rows"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "google-sheets.create_spreadsheet",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "sheetTitles": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              }
+            }
+          },
+          "required": ["title"],
+          "additionalProperties": false
+        }
+      }
+    ],
+    "allowedHosts": ["sheets.googleapis.com", "www.googleapis.com"],
+    "config": []
+  },
+  "authorityBeforeDigest": "ada7a27b4c2c5e656bb6c0d342732973fb368364b2644867ba7e51bf3daed9d6",
+  "authorityAfter": {
+    "runtimeKind": "managed-package",
+    "authenticationKind": "oauth",
+    "requestedScopes": [
+      "email",
+      "https://www.googleapis.com/auth/drive.metadata.readonly",
+      "https://www.googleapis.com/auth/spreadsheets",
+      "openid"
+    ],
+    "endpoint": null,
+    "endpointRegistrationId": null,
+    "providerRegistrationId": "google-sheets-rest-v1",
+    "providerDefinitionDigest": "f6c2edd3166ad6f16a5360f2e425440e9ebfbeb6fe3157db4b9bef8d8f1da69f",
+    "tools": [
+      {
+        "id": "google-sheets.search_spreadsheets",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "modifiedAfter": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z)?$"
+            },
+            "pageSize": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "pageToken": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "google-sheets.get_spreadsheet",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "spreadsheetId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          },
+          "required": ["spreadsheetId"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "google-sheets.read_range",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "spreadsheetId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "range": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "values": {
+              "type": "string",
+              "enum": ["displayed", "raw", "formulas"]
+            }
+          },
+          "required": ["spreadsheetId", "range"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "google-sheets.update_range",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "spreadsheetId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "range": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "rows": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1000,
+              "items": {
+                "type": "array",
+                "maxItems": 100,
+                "items": {
+                  "type": "string",
+                  "maxLength": 50000
+                }
+              }
+            }
+          },
+          "required": ["spreadsheetId", "range", "rows"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "google-sheets.append_rows",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "spreadsheetId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "range": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "rows": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1000,
+              "items": {
+                "type": "array",
+                "maxItems": 100,
+                "items": {
+                  "type": "string",
+                  "maxLength": 50000
+                }
+              }
+            }
+          },
+          "required": ["spreadsheetId", "range", "rows"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "google-sheets.add_sheet",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "spreadsheetId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          "required": ["spreadsheetId", "title"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "google-sheets.create_spreadsheet",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "sheetTitles": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              }
+            }
+          },
+          "required": ["title"],
+          "additionalProperties": false
+        }
+      }
+    ],
+    "allowedHosts": ["sheets.googleapis.com", "www.googleapis.com"],
+    "config": []
+  },
+  "authorityDigest": "6e8b54f050ef773271e87ed79b9da1d57334cd1464ccfd38711886240c6e3e15",
+  "authorityDiffDigest": "7ed459f15e11731a6c60dabcf9e8cf329383c684008b64d992cba6b6d60d9102",
+  "releaseDigest": "ba8924c0e37372f4ce32ad512cc4045eab699d421e495c3834c48e76a514c1db",
+  "decision": "approved"
+}
