@@ -16,12 +16,12 @@
     {
       "source": "plugins/google-sheets/package-manifest.json",
       "destination": "plugin.json",
-      "sha256": "b2709ffe46cc6398396ba027f626b97843d80b4b0646d067aab51a58cebe308f"
+      "sha256": "e75e6c32020725e6c0630a8cca673d7ba9bb7ded791ed17e66785178f4920e58"
     },
     {
       "source": "plugins/google-sheets/catalog.json",
       "destination": "catalog.json",
-      "sha256": "99a710b31ab9f989828bd69a4729574e0ac0c256bb14f9b31b4027cd6ea52bbc"
+      "sha256": "d6e7c99f9818465c69c2e698b24a8df5e00602a2a40e4b4b9577c87811573d95"
     },
     {
       "source": "plugins/google-sheets/config.json",
@@ -36,7 +36,7 @@
     {
       "source": "plugins/google-sheets/source/server.mjs",
       "destination": "dist/server.mjs",
-      "sha256": "f7f2cc11da4b3ca338769d78f2a31321a5dc3c15f27075034503e5cdc1ecefea"
+      "sha256": "72ed665be71a15f4600185bb395a96e1a2c1a722d314c2de2e48f01057ebfec3"
     },
     {
       "source": "plugins/google-sheets/LICENSE",

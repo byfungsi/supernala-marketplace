@@ -1,11 +1,11 @@
 ---
 plugin: supernala-public:supernala:google-sheets
-revision: 1
+revision: 2
 ---
 
 # Set up Google Sheets
 
-Google Sheets lets your Bots find your spreadsheets, list their sheets and read cells. They can also write cells, add rows after a table, and create spreadsheets. Values are entered as you would type them, so numbers, dates and formulas such as `=SUM(B2:B10)` work. They cannot delete or share spreadsheets. Reading is allowed by default; writing asks you first unless you allow it for a Bot.
+Google Sheets lets your Bots find your spreadsheets, list their sheets and read cells. They can also write cells, add rows after a table, add sheets (tabs), and create spreadsheets. Values are entered as you would type them, so numbers, dates and formulas such as `=SUM(B2:B10)` work. They cannot delete or share spreadsheets. Reading is allowed by default; writing asks you first unless you allow it for a Bot.
 
 Each Workspace uses its own Google OAuth app, so you create one in Google Cloud first. This takes about 10 minutes, or about 3 if you already set up Gmail, Google Drive, Google Docs or Google Sheets: you can reuse that project and OAuth client.
 

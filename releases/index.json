@@ -72,7 +72,7 @@
       "sourceDirectory": "plugins/google-sheets",
       "kind": "managed-package",
       "publicationEligible": true,
-      "reason": "Owner-authorized for publication; the trusted release workflow admits the exact credential-free Google Sheets Workspace OAuth authority, and live acceptance with a connected Google account follows publication"
+      "reason": "Owner-authorized for publication; the trusted release workflow admits the exact credential-free Google Sheets Workspace OAuth authority, and live acceptance with a connected Google account follows publication. Google Sheets 1.1.0 adds add_sheet (one batchUpdate addSheet request, write, require-approval) under catalog snapshot google-sheets-catalog-v2, with unchanged OAuth authority, scopes and hosts."
     },
     {
       "sourceDirectory": "plugins/remotes/atlassian.json",

@@ -1,5 +1,5 @@
 {
-  "id": "google-sheets-catalog-v1",
+  "id": "google-sheets-catalog-v2",
   "schemaVersion": 1,
   "tools": [
     {
@@ -96,7 +96,7 @@
       "id": "google-sheets.update_range",
       "mcpName": "update_range",
       "title": "Update cells",
-      "description": "Write rows of cells into one Google Sheet starting at an A1 range, replacing what is there; values are read as typed, so numbers, dates and formulas such as =SUM(A1:A3) work",
+      "description": "Write rows of cells into one Google Sheet starting at an A1 range, replacing what is there; the sheet (tab) must already exist, so add it first with add_sheet; values are read as typed, so numbers, dates and formulas such as =SUM(A1:A3) work",
       "classification": "write",
       "defaultPolicy": "require-approval",
       "inputSchema": {
@@ -166,6 +166,32 @@
           }
         },
         "required": ["spreadsheetId", "range", "rows"],
+        "additionalProperties": false
+      },
+      "maximumOutputBytes": 262144
+    },
+    {
+      "id": "google-sheets.add_sheet",
+      "mcpName": "add_sheet",
+      "title": "Add a sheet",
+      "description": "Add one new empty sheet (tab) with a title to an existing Google Sheet; the title must not already be used there",
+      "classification": "write",
+      "defaultPolicy": "require-approval",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "spreadsheetId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": ["spreadsheetId", "title"],
         "additionalProperties": false
       },
       "maximumOutputBytes": 262144

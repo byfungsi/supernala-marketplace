@@ -484,7 +484,7 @@ const valuesSchema = {
   },
 };
 
-/** Exact Google Sheets tool catalog: three reading tools and three writing ones. */
+/** Exact Google Sheets tool catalog: three reading tools and four writing ones. */
 export const sheetsToolCatalog = [
   {
     name: "search_spreadsheets",
@@ -521,7 +521,7 @@ export const sheetsToolCatalog = [
   {
     name: "update_range",
     description:
-      "Write rows of cells into one Google Sheet starting at an A1 range, replacing what is there; values are read as typed, so numbers, dates and formulas such as =SUM(A1:A3) work",
+      "Write rows of cells into one Google Sheet starting at an A1 range, replacing what is there; the sheet (tab) must already exist, so add it first with add_sheet; values are read as typed, so numbers, dates and formulas such as =SUM(A1:A3) work",
     inputSchema: {
       type: "object",
       properties: {
@@ -545,6 +545,20 @@ export const sheetsToolCatalog = [
         rows: valuesSchema,
       },
       required: ["spreadsheetId", "range", "rows"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "add_sheet",
+    description:
+      "Add one new empty sheet (tab) with a title to an existing Google Sheet; the title must not already be used there",
+    inputSchema: {
+      type: "object",
+      properties: {
+        spreadsheetId: { type: "string", minLength: 1, maxLength: 2048 },
+        title: { type: "string", minLength: 1, maxLength: 100 },
+      },
+      required: ["spreadsheetId", "title"],
       additionalProperties: false,
     },
   },
@@ -752,6 +766,28 @@ export const createSheetsToolHandler = ({ accessToken, fetch: fetchImplementatio
         url: spreadsheetUrl(spreadsheetId),
       };
     }
+    if (name === "add_sheet") {
+      const args = assertExactKeys(input, ["spreadsheetId", "title"], ["spreadsheetId", "title"]);
+      const spreadsheetId = parseGoogleFileId(args.spreadsheetId, "spreadsheet id");
+      const title = boundedString(args.title, "sheet title", 1, 100);
+      // One batch with one request: Google adds the sheet or refuses it, such as for a used title.
+      const value = await request({
+        origin: sheetsApiOrigin,
+        resource: `/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
+        method: "POST",
+        json: { requests: [{ addSheet: { properties: { title } } }] },
+      });
+      const reply =
+        isRecord(value) && Array.isArray(value.replies) && isRecord(value.replies[0])
+          ? value.replies[0].addSheet
+          : undefined;
+      const [sheet] = parseSheetList({ sheets: [reply] });
+      return {
+        spreadsheetId,
+        sheet: sheet ?? { title },
+        url: spreadsheetUrl(spreadsheetId),
+      };
+    }
     if (name === "create_spreadsheet") {
       const args = assertExactKeys(input, ["title", "sheetTitles"], ["title"]);
       const title = boundedString(args.title, "title", 1, 255);
@@ -796,7 +832,7 @@ export const createSheetsToolHandler = ({ accessToken, fetch: fetchImplementatio
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
   startMcpServer({
     serverName: "supernala-google-sheets",
-    version: "1.0.0",
+    version: "1.1.0",
     catalog: sheetsToolCatalog,
     createHandler: createSheetsToolHandler,
   });

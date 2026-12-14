@@ -95,7 +95,7 @@ const packages = [
       "https://www.googleapis.com/auth/spreadsheets",
       "openid",
     ],
-    writes: ["update_range", "append_rows", "create_spreadsheet"],
+    writes: ["update_range", "append_rows", "add_sheet", "create_spreadsheet"],
   },
 ] as const;
 
@@ -427,6 +427,63 @@ describe("Google Sheets tools", () => {
         rows: [Array.from({ length: 101 }, () => "x")],
       }),
     ).rejects.toThrow(/at most 100 cells/u);
+  });
+
+  it("adds a sheet with one batchUpdate request and returns it", async () => {
+    const recorded = recordingFetch([
+      ok({
+        spreadsheetId: fileId,
+        replies: [
+          {
+            addSheet: {
+              properties: {
+                sheetId: 142324609,
+                title: "test",
+                index: 25,
+                gridProperties: { rowCount: 1000, columnCount: 26 },
+              },
+            },
+          },
+        ],
+      }),
+    ]);
+    const call = createSheetsToolHandler({ accessToken: "token", fetch: recorded.fetch });
+    expect(
+      await call("add_sheet", {
+        spreadsheetId: `https://docs.google.com/spreadsheets/d/${fileId}/edit?usp=sharing`,
+        title: "test",
+      }),
+    ).toEqual({
+      spreadsheetId: fileId,
+      sheet: { title: "test", sheetId: 142324609, rowCount: 1000, columnCount: 26 },
+      url: `https://docs.google.com/spreadsheets/d/${fileId}/edit`,
+    });
+    expect(recorded.requests).toHaveLength(1);
+    expect(recorded.requests[0]?.method).toBe("POST");
+    expect(recorded.requests[0]?.url.pathname).toBe(`/v4/spreadsheets/${fileId}:batchUpdate`);
+    expect(JSON.parse(recorded.requests[0]?.body ?? "")).toEqual({
+      requests: [{ addSheet: { properties: { title: "test" } } }],
+    });
+    await expect(call("add_sheet", { spreadsheetId: fileId, title: "" })).rejects.toThrow(
+      /sheet title invalid/u,
+    );
+  });
+
+  it("says Google refused a write, rather than an unknown outcome", async () => {
+    // A Bot wrote to a tab that did not exist yet (2026-12-14); Google's 400 changed nothing.
+    const recorded = recordingFetch([
+      googleError(400, "badRequest", "Unable to parse range: test!A1"),
+      googleError(400, "badRequest", 'A sheet with the name "test" already exists.'),
+    ]);
+    const call = createSheetsToolHandler({ accessToken: "token", fetch: recorded.fetch });
+    await expect(
+      call("update_range", { spreadsheetId: fileId, range: "test!A1", rows: [["test"]] }),
+    ).rejects.toThrow(
+      "Google Sheets request failed with status 400: Unable to parse range: test!A1",
+    );
+    await expect(call("add_sheet", { spreadsheetId: fileId, title: "test" })).rejects.toThrow(
+      /^Google Sheets request failed with status 400: A sheet with the name/u,
+    );
   });
 });
 
