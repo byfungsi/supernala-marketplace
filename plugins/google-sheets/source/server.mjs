@@ -832,7 +832,7 @@ export const createSheetsToolHandler = ({ accessToken, fetch: fetchImplementatio
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
   startMcpServer({
     serverName: "supernala-google-sheets",
-    version: "1.1.0",
+    version: "1.1.1",
     catalog: sheetsToolCatalog,
     createHandler: createSheetsToolHandler,
   });
