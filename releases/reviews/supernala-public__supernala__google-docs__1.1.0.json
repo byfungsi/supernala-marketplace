@@ -1,0 +1,337 @@
+{
+  "schemaVersion": 1,
+  "identity": {
+    "marketplaceId": "supernala-public",
+    "publisherNamespace": "supernala",
+    "pluginSlug": "google-docs",
+    "semanticVersion": "1.1.0"
+  },
+  "reviewId": "google-docs-1.1.0-markdown-v1",
+  "reviewer": "Owner (Muhammad Hanif) reviewed and approved the source and authority on 2026-12-15; drafted by Claude Code",
+  "reviewedAt": 1797305585175,
+  "sourceInputDigest": "edba49b1a50c2452ac4bdecc9299fef9713beba52ead1e93f033f5a5696ced8b",
+  "artifactDigest": "d2282b2769038ef325b81556be4dd80318d553bbd100379b0d96ed855da6cc7d",
+  "authentication": {
+    "kind": "oauth",
+    "providerRegistration": "google-docs-rest-v1",
+    "providerDefinitionDigest": "17e7fbccc490f7f469893f87db673f5733a0fa41e6973b28e55988c7f5c48809",
+    "requestedScopes": [
+      "email",
+      "https://www.googleapis.com/auth/documents",
+      "https://www.googleapis.com/auth/drive.metadata.readonly",
+      "openid"
+    ],
+    "credentialDelivery": "short-lived-access-token-only"
+  },
+  "catalogDigest": "b21f06d473c54dcf7a9d5adc4cf9f16fc070f42eca8253895856d843f200ce44",
+  "configDigest": "7dd8b6b255b2be5cdf9aabcab5a2813167e38e3cbe58d2de6bd146c65dbeb334",
+  "provenanceDigest": "a484c21f9670f9aa98ca1b72c0ee6ee085db4cb7bed130277d7473b36708dc62",
+  "authorityBeforeIdentity": {
+    "marketplaceId": "supernala-public",
+    "publisherNamespace": "supernala",
+    "pluginSlug": "google-docs",
+    "semanticVersion": "1.0.0"
+  },
+  "authorityBeforeReleaseDigest": "aebea5230dc5cc6d336eb6694a53eca73bd66077256d48601e724287493f3362",
+  "authorityBefore": {
+    "runtimeKind": "managed-package",
+    "authenticationKind": "oauth",
+    "requestedScopes": [
+      "email",
+      "https://www.googleapis.com/auth/documents",
+      "https://www.googleapis.com/auth/drive.metadata.readonly",
+      "openid"
+    ],
+    "endpoint": null,
+    "endpointRegistrationId": null,
+    "providerRegistrationId": "google-docs-rest-v1",
+    "providerDefinitionDigest": "17e7fbccc490f7f469893f87db673f5733a0fa41e6973b28e55988c7f5c48809",
+    "tools": [
+      {
+        "id": "google-docs.search_documents",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "modifiedAfter": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z)?$"
+            },
+            "pageSize": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "pageToken": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "google-docs.get_document",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "documentId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          },
+          "required": ["documentId"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "google-docs.create_document",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100000
+            }
+          },
+          "required": ["title"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "google-docs.append_text",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "documentId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100000
+            }
+          },
+          "required": ["documentId", "text"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "google-docs.replace_text",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "documentId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "find": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            "replaceWith": {
+              "type": "string",
+              "maxLength": 10000
+            },
+            "matchCase": {
+              "type": "boolean"
+            }
+          },
+          "required": ["documentId", "find", "replaceWith"],
+          "additionalProperties": false
+        }
+      }
+    ],
+    "allowedHosts": ["docs.googleapis.com", "www.googleapis.com"],
+    "config": []
+  },
+  "authorityBeforeDigest": "9c92ff244e4a55e568049cf37c64a76c6c44f93775ea3ddee1cf885e991c33fe",
+  "authorityAfter": {
+    "runtimeKind": "managed-package",
+    "authenticationKind": "oauth",
+    "requestedScopes": [
+      "email",
+      "https://www.googleapis.com/auth/documents",
+      "https://www.googleapis.com/auth/drive.metadata.readonly",
+      "openid"
+    ],
+    "endpoint": null,
+    "endpointRegistrationId": null,
+    "providerRegistrationId": "google-docs-rest-v1",
+    "providerDefinitionDigest": "17e7fbccc490f7f469893f87db673f5733a0fa41e6973b28e55988c7f5c48809",
+    "tools": [
+      {
+        "id": "google-docs.search_documents",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "modifiedAfter": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z)?$"
+            },
+            "pageSize": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "pageToken": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "google-docs.get_document",
+        "classification": "read",
+        "defaultPolicy": "allow",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "documentId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          },
+          "required": ["documentId"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "google-docs.create_document",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "markdown": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100000
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100000
+            }
+          },
+          "required": ["title"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "google-docs.append_text",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "documentId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "markdown": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100000
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100000
+            }
+          },
+          "required": ["documentId"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "google-docs.replace_text",
+        "classification": "write",
+        "defaultPolicy": "require-approval",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "documentId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "find": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            "replaceWith": {
+              "type": "string",
+              "maxLength": 10000
+            },
+            "matchCase": {
+              "type": "boolean"
+            }
+          },
+          "required": ["documentId", "find", "replaceWith"],
+          "additionalProperties": false
+        }
+      }
+    ],
+    "allowedHosts": ["docs.googleapis.com", "www.googleapis.com"],
+    "config": []
+  },
+  "authorityDigest": "c0901841bb34da3b983e85183d3073688865217bb0aa38f5c5f39aa8af2f17c9",
+  "authorityDiffDigest": "651162bffbaffdfa84c049c63f83bd70e2bd8455f5aaed56a5784df9b5564c9d",
+  "releaseDigest": "ff5dea44c390440a8bb34e7eff09fe8174f27be86a1422d4d1d94503c89d4358",
+  "decision": "approved"
+}

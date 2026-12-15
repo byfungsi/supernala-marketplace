@@ -1,5 +1,5 @@
 {
-  "id": "google-docs-catalog-v1",
+  "id": "google-docs-catalog-v2",
   "schemaVersion": 1,
   "tools": [
     {
@@ -66,7 +66,7 @@
       "id": "google-docs.create_document",
       "mcpName": "create_document",
       "title": "Create a document",
-      "description": "Create one new Google Doc with a title and, optionally, starting text",
+      "description": "Create one new Google Doc with a title and, optionally, starting content as markdown or as plain text (not both); markdown turns # headings, - and 1. lists (indent to nest), | tables | with a --- row under the header, **bold**, *italic*, `code` and [links](https://...) into real Google Docs formatting; text is added exactly as written",
       "classification": "write",
       "defaultPolicy": "require-approval",
       "inputSchema": {
@@ -76,6 +76,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 255
+          },
+          "markdown": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000
           },
           "text": {
             "type": "string",
@@ -91,8 +96,8 @@
     {
       "id": "google-docs.append_text",
       "mcpName": "append_text",
-      "title": "Add text at the end",
-      "description": "Add text at the end of one Google Doc; begin the text with a new line to start a new paragraph",
+      "title": "Add content at the end",
+      "description": "Add content at the end of one Google Doc, as markdown or as plain text (not both); markdown always starts a new paragraph, while text continues the last one unless it begins with a new line; markdown turns # headings, - and 1. lists (indent to nest), | tables | with a --- row under the header, **bold**, *italic*, `code` and [links](https://...) into real Google Docs formatting; text is added exactly as written",
       "classification": "write",
       "defaultPolicy": "require-approval",
       "inputSchema": {
@@ -103,13 +108,18 @@
             "minLength": 1,
             "maxLength": 2048
           },
+          "markdown": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000
+          },
           "text": {
             "type": "string",
             "minLength": 1,
             "maxLength": 100000
           }
         },
-        "required": ["documentId", "text"],
+        "required": ["documentId"],
         "additionalProperties": false
       },
       "maximumOutputBytes": 262144

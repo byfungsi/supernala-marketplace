@@ -16,12 +16,12 @@
     {
       "source": "plugins/google-docs/package-manifest.json",
       "destination": "plugin.json",
-      "sha256": "ffec79590aa2e8003382e61a94e15d46f52dd17150f2d7ff201b2ac019906d9b"
+      "sha256": "2d9d4cedd9fc91c83825298eb9e0354dbe5a91c2e892ffeaf22abfd3522f393a"
     },
     {
       "source": "plugins/google-docs/catalog.json",
       "destination": "catalog.json",
-      "sha256": "7fb95282d82d6d99f7b319eae1d9ff6db3cb2f7ead5fd80eeeaa06df8975c693"
+      "sha256": "b21f06d473c54dcf7a9d5adc4cf9f16fc070f42eca8253895856d843f200ce44"
     },
     {
       "source": "plugins/google-docs/config.json",
@@ -36,7 +36,7 @@
     {
       "source": "plugins/google-docs/source/server.mjs",
       "destination": "dist/server.mjs",
-      "sha256": "8253a474d8ba58653122735f1d4a7c51f51f6f952bae1fbf89699d64883303e5"
+      "sha256": "e89bc00638f160e8cee1d5595775d5242ffaa2bb4e807a5609ace15b5ddd2942"
     },
     {
       "source": "plugins/google-docs/LICENSE",
