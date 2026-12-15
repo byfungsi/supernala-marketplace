@@ -1,11 +1,11 @@
 ---
 plugin: supernala-public:supernala:google-docs
-revision: 1
+revision: 2
 ---
 
 # Set up Google Docs
 
-Google Docs lets your Bots find your documents and read them as text, with headings, lists and tables kept. They can also create documents, add text at the end of a document, and replace exact text throughout one. They cannot delete, share or restyle documents. Reading is allowed by default; writing asks you first unless you allow it for a Bot.
+Google Docs lets your Bots find your documents and read them as text, with headings, lists and tables kept. They can also create documents, add to the end of a document, and replace exact text throughout one. What they write comes in as real Google Docs formatting: headings, bullet and numbered lists, tables, bold and links. They cannot delete or share documents, or restyle what is already there. Reading is allowed by default; writing asks you first unless you allow it for a Bot.
 
 Each Workspace uses its own Google OAuth app, so you create one in Google Cloud first. This takes about 10 minutes, or about 3 if you already set up Gmail, Google Drive, Google Docs or Google Sheets: you can reuse that project and OAuth client.
 

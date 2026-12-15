@@ -474,6 +474,9 @@ const maximumWriteTextLength = 100_000;
 const documentFields =
   "documentId,title,revisionId,body(content(paragraph(elements(textRun(content)),paragraphStyle(namedStyleType),bullet(nestingLevel)),table(tableRows(tableCells(content(paragraph(elements(textRun(content)))))))))";
 
+const markdownHelp =
+  "markdown turns # headings, - and 1. lists (indent to nest), | tables | with a --- row under the header, **bold**, *italic*, `code` and [links](https://...) into real Google Docs formatting; text is added exactly as written";
+
 /** Exact Google Docs tool catalog: two reading tools and three writing ones. */
 export const docsToolCatalog = [
   {
@@ -495,11 +498,12 @@ export const docsToolCatalog = [
   },
   {
     name: "create_document",
-    description: "Create one new Google Doc with a title and, optionally, starting text",
+    description: `Create one new Google Doc with a title and, optionally, starting content as markdown or as plain text (not both); ${markdownHelp}`,
     inputSchema: {
       type: "object",
       properties: {
         title: { type: "string", minLength: 1, maxLength: 255 },
+        markdown: { type: "string", minLength: 1, maxLength: maximumWriteTextLength },
         text: { type: "string", minLength: 1, maxLength: maximumWriteTextLength },
       },
       required: ["title"],
@@ -508,15 +512,15 @@ export const docsToolCatalog = [
   },
   {
     name: "append_text",
-    description:
-      "Add text at the end of one Google Doc; begin the text with a new line to start a new paragraph",
+    description: `Add content at the end of one Google Doc, as markdown or as plain text (not both); markdown always starts a new paragraph, while text continues the last one unless it begins with a new line; ${markdownHelp}`,
     inputSchema: {
       type: "object",
       properties: {
         documentId: { type: "string", minLength: 1, maxLength: 2048 },
+        markdown: { type: "string", minLength: 1, maxLength: maximumWriteTextLength },
         text: { type: "string", minLength: 1, maxLength: maximumWriteTextLength },
       },
-      required: ["documentId", "text"],
+      required: ["documentId"],
       additionalProperties: false,
     },
   },
@@ -581,6 +585,7 @@ export const documentToText = (body) => {
         lines.push(text);
       }
     } else if (isRecord(element.table)) {
+      let separated = false;
       for (const row of Array.isArray(element.table.tableRows) ? element.table.tableRows : []) {
         if (!isRecord(row)) continue;
         const cells = (Array.isArray(row.tableCells) ? row.tableCells : []).map((cell) =>
@@ -593,6 +598,11 @@ export const documentToText = (body) => {
             .replaceAll("|", "\\|"),
         );
         lines.push(`| ${cells.join(" | ")} |`);
+        // A separator under the first row makes the table Markdown that markdown writes back.
+        if (!separated) {
+          lines.push(`|${" --- |".repeat(cells.length)}`);
+          separated = true;
+        }
       }
     }
   }
@@ -603,6 +613,271 @@ export const documentToText = (body) => {
 };
 
 const documentUrl = (documentId) => `https://docs.google.com/document/d/${documentId}/edit`;
+
+const maximumTableColumns = 20;
+const maximumTableCells = 1_000;
+const maximumTables = 20;
+const codeFontFamily = "Courier New";
+
+/** A Markdown line's inline marks as plain text plus styled ranges, in UTF-16 units like Docs indices. */
+export const parseInlineMarkdown = (source) => {
+  let text = "";
+  const styles = [];
+  const nested = (inner, style) => {
+    const parsed = parseInlineMarkdown(inner);
+    const start = text.length;
+    text += parsed.text;
+    if (parsed.text === "") return;
+    styles.push({ start, end: text.length, ...style });
+    for (const part of parsed.styles) {
+      styles.push({ ...part, start: part.start + start, end: part.end + start });
+    }
+  };
+  let position = 0;
+  while (position < source.length) {
+    const rest = source.slice(position);
+    const escaped = /^\\([\\`*_[\]()#|>+.!-])/u.exec(rest);
+    const code = /^`([^`]+)`/u.exec(rest);
+    const bold = /^(\*\*|__)(?=\S)([\s\S]*?\S)\1/u.exec(rest);
+    const italic = /^\*(?=[^\s*])([^*]*?[^\s*])\*/u.exec(rest);
+    const link = /^\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/u.exec(rest);
+    if (escaped !== null) {
+      text += escaped[1];
+      position += escaped[0].length;
+    } else if (code !== null) {
+      styles.push({ start: text.length, end: text.length + code[1].length, code: true });
+      text += code[1];
+      position += code[0].length;
+    } else if (bold !== null) {
+      nested(bold[2], { bold: true });
+      position += bold[0].length;
+    } else if (italic !== null) {
+      nested(italic[1], { italic: true });
+      position += italic[0].length;
+    } else if (link !== null) {
+      nested(link[1], { link: link[2] });
+      position += link[0].length;
+    } else {
+      const next = rest.slice(1).search(/[\\`*_[]/u);
+      const literal = next < 0 ? rest : rest.slice(0, next + 1);
+      text += literal;
+      position += literal.length;
+    }
+  }
+  return { text, styles };
+};
+
+const tableRowPattern = /^\s*\|.*\|\s*$|^[^|]*[^\\|]\|/u;
+const tableSeparatorPattern = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/u;
+
+const tableCells = (line) => {
+  let row = line.trim();
+  if (row.startsWith("|")) row = row.slice(1);
+  if (row.endsWith("|") && !row.endsWith("\\|")) row = row.slice(0, -1);
+  return row.split(/(?<!\\)\|/u).map((cell) => parseInlineMarkdown(cell.trim()));
+};
+
+const paragraphBlock = (text, namedStyleType = "NORMAL_TEXT", extra = {}) => ({
+  kind: "paragraph",
+  namedStyleType,
+  ...parseInlineMarkdown(text),
+  ...extra,
+});
+
+const isPlainParagraph = (block) =>
+  block !== undefined &&
+  block.kind === "paragraph" &&
+  block.namedStyleType === "NORMAL_TEXT" &&
+  block.text !== "";
+
+/**
+ * Markdown as Google Docs blocks: headings, bullet and numbered lists, pipe tables, fenced code
+ * and paragraphs, one per line. A blank line stays only between two plain paragraphs, since
+ * headings and tables bring their own space; anything else is kept as written.
+ */
+export const markdownToBlocks = (markdown) => {
+  const lines = markdown.replaceAll("\r\n", "\n").replaceAll("\r", "\n").split("\n");
+  const blocks = [];
+  let listIndents = [];
+  for (let line = 0; line < lines.length; line += 1) {
+    const current = lines[line];
+    const fence = /^\s*(```|~~~)/u.exec(current);
+    if (fence !== null) {
+      listIndents = [];
+      for (line += 1; line < lines.length && !lines[line].trimStart().startsWith(fence[1]);) {
+        const code = lines[line];
+        blocks.push({
+          kind: "paragraph",
+          namedStyleType: "NORMAL_TEXT",
+          text: code,
+          styles: code === "" ? [] : [{ start: 0, end: code.length, code: true }],
+          code: true,
+        });
+        line += 1;
+      }
+      continue;
+    }
+    if (
+      tableRowPattern.test(current) &&
+      line + 1 < lines.length &&
+      tableSeparatorPattern.test(lines[line + 1]) &&
+      lines[line + 1].includes("-")
+    ) {
+      listIndents = [];
+      const header = tableCells(current);
+      const rows = [header];
+      for (line += 2; line < lines.length && tableRowPattern.test(lines[line]); line += 1) {
+        rows.push(tableCells(lines[line]));
+      }
+      line -= 1;
+      const columns = header.length;
+      if (columns > maximumTableColumns || rows.length * columns > maximumTableCells) {
+        throw new Error(
+          `Google Docs adapter markdown table too large: keep a table to ${maximumTableColumns} columns and ${maximumTableCells} cells`,
+        );
+      }
+      if (blocks.filter((block) => block.kind === "table").length >= maximumTables) {
+        throw new Error(`Google Docs adapter markdown has more than ${maximumTables} tables`);
+      }
+      blocks.push({
+        kind: "table",
+        rows: rows.map((row) =>
+          Array.from({ length: columns }, (_, column) => row[column] ?? { text: "", styles: [] }),
+        ),
+      });
+      continue;
+    }
+    const heading = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/u.exec(current);
+    const item = /^(\s*)(?:([-*+])|(\d{1,9})[.)])\s+(.*)$/u.exec(current);
+    if (item !== null && item[4].trim() !== "") {
+      const width = item[1].replaceAll("\t", "    ").length;
+      while (listIndents.length > 0 && listIndents.at(-1) > width) listIndents.pop();
+      if (listIndents.length === 0 || listIndents.at(-1) < width) listIndents.push(width);
+      blocks.push(
+        paragraphBlock(item[4], "NORMAL_TEXT", {
+          list: { ordered: item[2] === undefined, level: Math.min(listIndents.length - 1, 8) },
+        }),
+      );
+      continue;
+    }
+    listIndents = [];
+    if (heading !== null && heading[2] !== "") {
+      blocks.push(paragraphBlock(heading[2], `HEADING_${heading[1].length}`));
+    } else if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/u.test(current)) {
+      // Google Docs has no request for a horizontal rule; a section break is not one.
+    } else {
+      blocks.push(paragraphBlock(current.trim() === "" ? "" : current));
+    }
+  }
+  return blocks.filter(
+    (block, position) =>
+      block.kind !== "paragraph" ||
+      block.text !== "" ||
+      block.code === true ||
+      (isPlainParagraph(blocks[position - 1]) &&
+        blocks[position - 1].list === undefined &&
+        isPlainParagraph(blocks[position + 1])),
+  );
+};
+
+const textStyleRequest = (startIndex, endIndex, style) => {
+  if (style.code === true) {
+    return {
+      updateTextStyle: {
+        range: { startIndex, endIndex },
+        textStyle: { weightedFontFamily: { fontFamily: codeFontFamily } },
+        fields: "weightedFontFamily",
+      },
+    };
+  }
+  const [field, textStyle] =
+    style.link === undefined
+      ? style.bold === true
+        ? ["bold", { bold: true }]
+        : ["italic", { italic: true }]
+      : ["link", { link: { url: style.link } }];
+  return { updateTextStyle: { range: { startIndex, endIndex }, textStyle, fields: field } };
+};
+
+/**
+ * Requests writing consecutive paragraphs at index, styling each before the next is inserted
+ * after it. Only the document's final paragraph reuses the newline already there.
+ */
+const paragraphRequests = (paragraphs, startIndex, endsDocument) => {
+  const requests = [];
+  let index = startIndex;
+  let list;
+  const closeList = () => {
+    if (list === undefined) return;
+    requests.push({
+      createParagraphBullets: {
+        range: { startIndex: list.startIndex, endIndex: list.endIndex },
+        bulletPreset: list.ordered ? "NUMBERED_DECIMAL_ALPHA_ROMAN" : "BULLET_DISC_CIRCLE_SQUARE",
+      },
+    });
+    // Google turns each leading tab into one nesting level and removes it.
+    index -= list.tabs;
+    list = undefined;
+  };
+  paragraphs.forEach((paragraph, position) => {
+    if (list !== undefined && paragraph.list?.ordered !== list.ordered) closeList();
+    const tabs = paragraph.list === undefined ? "" : "\t".repeat(paragraph.list.level);
+    const content = `${tabs}${paragraph.text}`;
+    const last = endsDocument && position === paragraphs.length - 1;
+    const inserted = last ? content : `${content}\n`;
+    if (inserted !== "") requests.push({ insertText: { text: inserted, location: { index } } });
+    requests.push({
+      updateParagraphStyle: {
+        range: { startIndex: index, endIndex: index + content.length + 1 },
+        paragraphStyle: { namedStyleType: paragraph.namedStyleType },
+        fields: "namedStyleType",
+      },
+    });
+    if (content !== "") {
+      requests.push({
+        updateTextStyle: {
+          range: { startIndex: index, endIndex: index + content.length },
+          textStyle: {},
+          fields: "bold,italic,link,weightedFontFamily",
+        },
+      });
+    }
+    const textStart = index + tabs.length;
+    for (const style of paragraph.styles) {
+      requests.push(textStyleRequest(textStart + style.start, textStart + style.end, style));
+    }
+    if (paragraph.list !== undefined) {
+      list ??= { ordered: paragraph.list.ordered, startIndex: index, tabs: 0 };
+      list.endIndex = index + content.length;
+      list.tabs += tabs.length;
+    }
+    index += inserted.length;
+  });
+  closeList();
+  return { requests, nextIndex: index };
+};
+
+/** Requests filling an empty table's cells, last cell first so earlier indices stay put. */
+const tableCellRequests = (table, cellStarts) => {
+  const requests = [];
+  let insertedLength = 0;
+  for (let row = table.rows.length - 1; row >= 0; row -= 1) {
+    for (let column = table.rows[row].length - 1; column >= 0; column -= 1) {
+      const cell = table.rows[row][column];
+      const start = cellStarts[row]?.[column];
+      if (cell.text === "") continue;
+      if (start === undefined) throw new Error("Google Docs adapter table response invalid");
+      requests.push({ insertText: { text: cell.text, location: { index: start } } });
+      if (row === 0)
+        requests.push(textStyleRequest(start, start + cell.text.length, { bold: true }));
+      for (const style of cell.styles) {
+        requests.push(textStyleRequest(start + style.start, start + style.end, style));
+      }
+      insertedLength += cell.text.length;
+    }
+  }
+  return { requests, insertedLength };
+};
 
 /** Create the Google Docs handler around an injected transport and actor-owned access token. */
 export const createDocsToolHandler = ({ accessToken, fetch: fetchImplementation = fetch }) => {
@@ -618,6 +893,134 @@ export const createDocsToolHandler = ({ accessToken, fetch: fetchImplementation 
       method: "POST",
       json: { requests },
     });
+
+  const readStructure = async (documentId, fields) => {
+    const document = await request({
+      origin: docsApiOrigin,
+      resource: `/v1/documents/${encodeURIComponent(documentId)}`,
+      query: { fields: `body(content(${fields}))` },
+    });
+    const content = isRecord(document) && isRecord(document.body) ? document.body.content : [];
+    if (!Array.isArray(content) || content.length === 0 || !content.every(isRecord)) {
+      throw new Error("Google Docs adapter document response invalid");
+    }
+    return content;
+  };
+
+  /** Where markdown goes in an existing document: a fresh, plain paragraph after its last one. */
+  const appendStart = async (documentId) => {
+    const last = (
+      await readStructure(documentId, "startIndex,endIndex,paragraph(bullet(listId))")
+    ).at(-1);
+    if (!Number.isSafeInteger(last.endIndex) || !Number.isSafeInteger(last.startIndex ?? 0)) {
+      throw new Error("Google Docs adapter document response invalid");
+    }
+    let index = last.endIndex - 1;
+    const requests = [];
+    if (index > (last.startIndex ?? 0)) {
+      requests.push({ insertText: { text: "\n", location: { index } } });
+      index += 1;
+    }
+    if (isRecord(last.paragraph) && isRecord(last.paragraph.bullet)) {
+      requests.push({
+        deleteParagraphBullets: { range: { startIndex: index, endIndex: index + 1 } },
+      });
+    }
+    return { index, requests };
+  };
+
+  /** Each table cell's first index, read back from the table Google just inserted after index. */
+  const readTableCells = async (documentId, index) => {
+    const content = await readStructure(
+      documentId,
+      "startIndex,endIndex,table(tableRows(tableCells(content(startIndex))))",
+    );
+    const element = content.find(
+      (part) =>
+        isRecord(part.table) && Number.isSafeInteger(part.startIndex) && part.startIndex > index,
+    );
+    if (element === undefined || !Number.isSafeInteger(element.endIndex)) {
+      throw new Error("Google Docs adapter table response invalid");
+    }
+    const rows = Array.isArray(element.table.tableRows) ? element.table.tableRows : [];
+    return {
+      endIndex: element.endIndex,
+      cellStarts: rows.map((row) =>
+        (isRecord(row) && Array.isArray(row.tableCells) ? row.tableCells : []).map((cell) => {
+          const first = isRecord(cell) && Array.isArray(cell.content) ? cell.content[0] : undefined;
+          return isRecord(first) && Number.isSafeInteger(first.startIndex)
+            ? first.startIndex
+            : undefined;
+        }),
+      ),
+    };
+  };
+
+  /**
+   * Writes markdown as Google Docs formatting: text runs batch together, and each table takes
+   * one batch to insert, one read for its cells and one batch to fill them. A failure after the
+   * first batch says the document now holds part of the content.
+   */
+  const writeMarkdown = async (documentId, markdown, start) => {
+    const blocks = markdownToBlocks(markdown);
+    if (blocks.length === 0) throw new Error("Google Docs adapter markdown has no content");
+    let { index, requests } = start;
+    let dispatched = false;
+    const send = async (batch) => {
+      if (batch.length === 0) return;
+      await batchUpdate(documentId, batch);
+      dispatched = true;
+    };
+    try {
+      for (let position = 0; position < blocks.length;) {
+        const block = blocks[position];
+        if (block.kind === "table") {
+          await send([
+            ...requests,
+            {
+              insertTable: {
+                rows: block.rows.length,
+                columns: block.rows[0].length,
+                location: { index },
+              },
+            },
+          ]);
+          requests = [];
+          const inserted = await readTableCells(documentId, index);
+          const cells = tableCellRequests(block, inserted.cellStarts);
+          await send(cells.requests);
+          index = inserted.endIndex + cells.insertedLength;
+          position += 1;
+        } else {
+          let end = position;
+          while (end < blocks.length && blocks[end].kind === "paragraph") end += 1;
+          const planned = paragraphRequests(
+            blocks.slice(position, end),
+            index,
+            end === blocks.length,
+          );
+          requests.push(...planned.requests);
+          index = planned.nextIndex;
+          position = end;
+        }
+      }
+      await send(requests);
+    } catch (error) {
+      if (!dispatched) throw error;
+      throw new Error(
+        `Google Docs added only part of the content before failing: ${error instanceof Error ? error.message : "unknown"}. Read the document with get_document before adding the rest`,
+      );
+    }
+  };
+
+  const contentArgument = (args) => {
+    if (args.markdown !== undefined && args.text !== undefined) {
+      throw new Error("Google Docs adapter takes markdown or text, not both");
+    }
+    const markdown = optionalString(args.markdown, "markdown", 1, maximumWriteTextLength);
+    const text = optionalString(args.text, "text", 1, maximumWriteTextLength);
+    return markdown === undefined ? (text === undefined ? undefined : { text }) : { markdown };
+  };
 
   return async (name, input) => {
     assertBoundedJson(input);
@@ -648,9 +1051,11 @@ export const createDocsToolHandler = ({ accessToken, fetch: fetchImplementation 
       };
     }
     if (name === "create_document") {
-      const args = assertExactKeys(input, ["title", "text"], ["title"]);
+      const args = assertExactKeys(input, ["title", "markdown", "text"], ["title"]);
       const title = boundedString(args.title, "title", 1, 255);
-      const text = optionalString(args.text, "text", 1, maximumWriteTextLength);
+      const content = contentArgument(args);
+      // Reject markdown Google Docs cannot take before an empty document is left behind.
+      if (content?.markdown !== undefined) markdownToBlocks(content.markdown);
       const created = await request({
         origin: docsApiOrigin,
         resource: "/v1/documents",
@@ -660,26 +1065,40 @@ export const createDocsToolHandler = ({ accessToken, fetch: fetchImplementation 
       if (!isRecord(created)) throw new Error("Google Docs adapter create response invalid");
       const documentId = boundedString(created.documentId, "document id", 1, 256);
       const result = { documentId, title, url: documentUrl(documentId) };
-      if (text === undefined) return result;
+      if (content === undefined) return result;
       try {
-        await batchUpdate(documentId, [{ insertText: { text, location: { index: 1 } } }]);
+        if (content.markdown === undefined) {
+          await batchUpdate(documentId, [
+            { insertText: { text: content.text, location: { index: 1 } } },
+          ]);
+        } else {
+          // A new document is one empty paragraph at index 1.
+          await writeMarkdown(documentId, content.markdown, { index: 1, requests: [] });
+        }
       } catch (error) {
         // The document exists either way; say so rather than inviting a second one.
         return {
           ...result,
           textAdded: false,
-          note: `The document was created, but adding its text failed: ${error instanceof Error ? error.message : "unknown"}. Use append_text on this document instead of creating another.`,
+          note: `The document was created, but adding its content failed: ${error instanceof Error ? error.message : "unknown"}. Read it with get_document and use append_text on this document instead of creating another.`,
         };
       }
       return { ...result, textAdded: true };
     }
     if (name === "append_text") {
-      const args = assertExactKeys(input, ["documentId", "text"], ["documentId", "text"]);
+      const args = assertExactKeys(input, ["documentId", "markdown", "text"], ["documentId"]);
       const documentId = parseGoogleFileId(args.documentId, "document id");
+      const content = contentArgument(args);
+      if (content === undefined) throw new Error("Google Docs adapter needs markdown or text");
+      if (content.markdown !== undefined) {
+        markdownToBlocks(content.markdown);
+        await writeMarkdown(documentId, content.markdown, await appendStart(documentId));
+        return { documentId, appended: true, url: documentUrl(documentId) };
+      }
       await batchUpdate(documentId, [
         {
           insertText: {
-            text: boundedString(args.text, "text", 1, maximumWriteTextLength),
+            text: content.text,
             endOfSegmentLocation: {},
           },
         },
@@ -721,7 +1140,7 @@ export const createDocsToolHandler = ({ accessToken, fetch: fetchImplementation 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
   startMcpServer({
     serverName: "supernala-google-docs",
-    version: "1.0.0",
+    version: "1.1.0",
     catalog: docsToolCatalog,
     createHandler: createDocsToolHandler,
   });

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "google-docs",
   "publisher": "supernala",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "Google Docs",
   "description": "Google Docs search, reading as text, creation, appending and text replacement",
   "license": "MIT",
@@ -25,7 +25,7 @@
   },
   "catalog": {
     "path": "catalog.json",
-    "sha256": "7fb95282d82d6d99f7b319eae1d9ff6db3cb2f7ead5fd80eeeaa06df8975c693"
+    "sha256": "b21f06d473c54dcf7a9d5adc4cf9f16fc070f42eca8253895856d843f200ce44"
   },
   "config": {
     "path": "config.json",

@@ -66,7 +66,7 @@
       "sourceDirectory": "plugins/google-docs",
       "kind": "managed-package",
       "publicationEligible": true,
-      "reason": "Owner-authorized for publication; the trusted release workflow admits the exact credential-free Google Docs Workspace OAuth authority, and live acceptance with a connected Google account follows publication"
+      "reason": "Owner-authorized for publication; the trusted release workflow admits the exact credential-free Google Docs Workspace OAuth authority, and live acceptance with a connected Google account follows publication. Google Docs 1.1.0 lets create_document and append_text take markdown, written as native headings, lists, tables and inline styles through documents batchUpdate, under catalog snapshot google-docs-catalog-v2, with unchanged OAuth authority, scopes and hosts."
     },
     {
       "sourceDirectory": "plugins/google-sheets",

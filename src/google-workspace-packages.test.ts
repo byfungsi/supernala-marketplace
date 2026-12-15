@@ -16,6 +16,7 @@ import {
   createDocsToolHandler,
   docsToolCatalog,
   documentToText,
+  markdownToBlocks,
 } from "../plugins/google-docs/source/server.mjs";
 import {
   createSheetsToolHandler,
@@ -302,7 +303,303 @@ describe("Google Docs tools", () => {
           },
         ],
       }),
-    ).toBe("# Launch plan\n## Goals\n- Ship it\n  - On time\n| Owner | Rani |");
+    ).toBe("# Launch plan\n## Goals\n- Ship it\n  - On time\n| Owner | Rani |\n| --- | --- |");
+  });
+
+  it("reads markdown as headings, lists, tables and plain paragraphs", () => {
+    expect(
+      markdownToBlocks(
+        [
+          "# Plan",
+          "",
+          "Read **this** and [that](https://example.com).",
+          "",
+          "Then *this*.",
+          "",
+          "| Portal | Access |",
+          "| :-- | --: |",
+          "| Klien \\| umum | Publik |",
+          "",
+          "- one",
+          "  - nested",
+          "2) numbered",
+          "---",
+          "```",
+          "| not | a table |",
+          "```",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      { kind: "paragraph", namedStyleType: "HEADING_1", text: "Plan", styles: [] },
+      {
+        kind: "paragraph",
+        namedStyleType: "NORMAL_TEXT",
+        text: "Read this and that.",
+        styles: [
+          { start: 5, end: 9, bold: true },
+          { start: 14, end: 18, link: "https://example.com" },
+        ],
+      },
+      // A blank line between two plain paragraphs stays; next to a heading or table it goes.
+      { kind: "paragraph", namedStyleType: "NORMAL_TEXT", text: "", styles: [] },
+      {
+        kind: "paragraph",
+        namedStyleType: "NORMAL_TEXT",
+        text: "Then this.",
+        styles: [{ start: 5, end: 9, italic: true }],
+      },
+      {
+        kind: "table",
+        rows: [
+          [
+            { text: "Portal", styles: [] },
+            { text: "Access", styles: [] },
+          ],
+          [
+            { text: "Klien | umum", styles: [] },
+            { text: "Publik", styles: [] },
+          ],
+        ],
+      },
+      {
+        kind: "paragraph",
+        namedStyleType: "NORMAL_TEXT",
+        text: "one",
+        styles: [],
+        list: { ordered: false, level: 0 },
+      },
+      {
+        kind: "paragraph",
+        namedStyleType: "NORMAL_TEXT",
+        text: "nested",
+        styles: [],
+        list: { ordered: false, level: 1 },
+      },
+      {
+        kind: "paragraph",
+        namedStyleType: "NORMAL_TEXT",
+        text: "numbered",
+        styles: [],
+        list: { ordered: true, level: 0 },
+      },
+      {
+        kind: "paragraph",
+        namedStyleType: "NORMAL_TEXT",
+        text: "| not | a table |",
+        styles: [{ start: 0, end: 17, code: true }],
+        code: true,
+      },
+    ]);
+  });
+
+  it("creates a document from markdown with a real heading, table and list", async () => {
+    const recorded = recordingFetch([
+      ok({ documentId: fileId }),
+      ok({ replies: [] }),
+      ok({
+        body: {
+          content: [
+            { startIndex: 0, endIndex: 1 },
+            { startIndex: 1, endIndex: 6 },
+            { startIndex: 6, endIndex: 7 },
+            {
+              startIndex: 7,
+              endIndex: 19,
+              table: {
+                tableRows: [
+                  {
+                    tableCells: [
+                      { content: [{ startIndex: 10 }] },
+                      { content: [{ startIndex: 12 }] },
+                    ],
+                  },
+                  {
+                    tableCells: [
+                      { content: [{ startIndex: 15 }] },
+                      { content: [{ startIndex: 17 }] },
+                    ],
+                  },
+                ],
+              },
+            },
+            { startIndex: 19, endIndex: 20 },
+          ],
+        },
+      }),
+      ok({ replies: [] }),
+      ok({ replies: [] }),
+    ]);
+    expect(
+      await createDocsToolHandler({ accessToken: "token", fetch: recorded.fetch })(
+        "create_document",
+        { title: "Plan", markdown: "# Plan\n\n| A | B |\n|---|---|\n| 1 | **2** |\n\n- done" },
+      ),
+    ).toMatchObject({ documentId: fileId, textAdded: true });
+    const batches = recorded.requests.map((request) =>
+      request.body === undefined ? undefined : JSON.parse(request.body),
+    );
+    expect(batches[1]).toEqual({
+      requests: [
+        { insertText: { text: "Plan\n", location: { index: 1 } } },
+        {
+          updateParagraphStyle: {
+            range: { startIndex: 1, endIndex: 6 },
+            paragraphStyle: { namedStyleType: "HEADING_1" },
+            fields: "namedStyleType",
+          },
+        },
+        {
+          updateTextStyle: {
+            range: { startIndex: 1, endIndex: 5 },
+            textStyle: {},
+            fields: "bold,italic,link,weightedFontFamily",
+          },
+        },
+        { insertTable: { rows: 2, columns: 2, location: { index: 6 } } },
+      ],
+    });
+    // The cells come from the table Google inserted, never from index arithmetic.
+    expect(recorded.requests[2]?.method).toBe("GET");
+    const bold = (startIndex: number, endIndex: number) => ({
+      updateTextStyle: {
+        range: { startIndex, endIndex },
+        textStyle: { bold: true },
+        fields: "bold",
+      },
+    });
+    expect(batches[3]).toEqual({
+      requests: [
+        { insertText: { text: "2", location: { index: 17 } } },
+        bold(17, 18),
+        { insertText: { text: "1", location: { index: 15 } } },
+        { insertText: { text: "B", location: { index: 12 } } },
+        bold(12, 13),
+        { insertText: { text: "A", location: { index: 10 } } },
+        bold(10, 11),
+      ],
+    });
+    // The last paragraph fills the document's own final paragraph after the table.
+    expect(batches[4]).toEqual({
+      requests: [
+        { insertText: { text: "done", location: { index: 23 } } },
+        {
+          updateParagraphStyle: {
+            range: { startIndex: 23, endIndex: 28 },
+            paragraphStyle: { namedStyleType: "NORMAL_TEXT" },
+            fields: "namedStyleType",
+          },
+        },
+        {
+          updateTextStyle: {
+            range: { startIndex: 23, endIndex: 27 },
+            textStyle: {},
+            fields: "bold,italic,link,weightedFontFamily",
+          },
+        },
+        {
+          createParagraphBullets: {
+            range: { startIndex: 23, endIndex: 27 },
+            bulletPreset: "BULLET_DISC_CIRCLE_SQUARE",
+          },
+        },
+      ],
+    });
+  });
+
+  it("appends markdown as a new plain paragraph after a list item, with nested numbering", async () => {
+    const recorded = recordingFetch([
+      ok({
+        body: {
+          content: [
+            { startIndex: 0, endIndex: 1 },
+            { startIndex: 1, endIndex: 10, paragraph: { bullet: { listId: "kix.1" } } },
+          ],
+        },
+      }),
+      ok({ replies: [] }),
+    ]);
+    expect(
+      await createDocsToolHandler({ accessToken: "token", fetch: recorded.fetch })("append_text", {
+        documentId: fileId,
+        markdown: "Total **3**\n1. a\n   1. b",
+      }),
+    ).toMatchObject({ documentId: fileId, appended: true });
+    const clear = (startIndex: number, endIndex: number) => ({
+      updateTextStyle: {
+        range: { startIndex, endIndex },
+        textStyle: {},
+        fields: "bold,italic,link,weightedFontFamily",
+      },
+    });
+    const normal = (startIndex: number, endIndex: number) => ({
+      updateParagraphStyle: {
+        range: { startIndex, endIndex },
+        paragraphStyle: { namedStyleType: "NORMAL_TEXT" },
+        fields: "namedStyleType",
+      },
+    });
+    expect(JSON.parse(recorded.requests[1]?.body ?? "")).toEqual({
+      requests: [
+        { insertText: { text: "\n", location: { index: 9 } } },
+        { deleteParagraphBullets: { range: { startIndex: 10, endIndex: 11 } } },
+        { insertText: { text: "Total 3\n", location: { index: 10 } } },
+        normal(10, 18),
+        clear(10, 17),
+        {
+          updateTextStyle: {
+            range: { startIndex: 16, endIndex: 17 },
+            textStyle: { bold: true },
+            fields: "bold",
+          },
+        },
+        { insertText: { text: "a\n", location: { index: 18 } } },
+        normal(18, 20),
+        clear(18, 19),
+        { insertText: { text: "\tb", location: { index: 20 } } },
+        normal(20, 23),
+        clear(20, 22),
+        {
+          createParagraphBullets: {
+            range: { startIndex: 18, endIndex: 22 },
+            bulletPreset: "NUMBERED_DECIMAL_ALPHA_ROMAN",
+          },
+        },
+      ],
+    });
+  });
+
+  it("refuses unusable content before writing, and says when only part was written", async () => {
+    const untouched = recordingFetch([]);
+    const call = createDocsToolHandler({ accessToken: "token", fetch: untouched.fetch });
+    await expect(
+      call("create_document", { title: "Plan", markdown: "# A", text: "A" }),
+    ).rejects.toThrow("markdown or text, not both");
+    await expect(call("append_text", { documentId: fileId })).rejects.toThrow(
+      "needs markdown or text",
+    );
+    const wide = `|${" a |".repeat(21)}\n|${" - |".repeat(21)}`;
+    await expect(call("create_document", { title: "Plan", markdown: wide })).rejects.toThrow(
+      "table too large",
+    );
+    await expect(
+      call("create_document", {
+        title: "Plan",
+        markdown: Array.from({ length: 21 }, () => "| a |\n| - |").join("\n\n"),
+      }),
+    ).rejects.toThrow("more than 20 tables");
+    expect(untouched.requests).toEqual([]);
+
+    const halfway = recordingFetch([
+      ok({ body: { content: [{ startIndex: 1, endIndex: 2 }] } }),
+      ok({ replies: [] }),
+      googleError(500, "backendError", ""),
+    ]);
+    await expect(
+      createDocsToolHandler({ accessToken: "token", fetch: halfway.fetch })("append_text", {
+        documentId: fileId,
+        markdown: "Intro\n\n| A |\n|---|\n| 1 |",
+      }),
+    ).rejects.toThrow(/added only part of the content.*get_document/u);
   });
 
   it("creates a document with its text, and says so when only the document was made", async () => {

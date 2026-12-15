@@ -16,3 +16,40 @@ export function createDocsToolHandler(input: {
 
 /** A document's structure as plain text with light Markdown marks. */
 export function documentToText(body: unknown): string;
+
+/** One inline mark over a span of a line's plain text, in UTF-16 units like Docs indices. */
+export interface InlineMarkdownStyle {
+  readonly start: number;
+  readonly end: number;
+  readonly bold?: true;
+  readonly italic?: true;
+  readonly code?: true;
+  readonly link?: string;
+}
+
+/** A Markdown line's inline marks as plain text plus styled ranges. */
+export function parseInlineMarkdown(source: string): {
+  readonly text: string;
+  readonly styles: ReadonlyArray<InlineMarkdownStyle>;
+};
+
+/** Markdown as Google Docs blocks: headings, lists, tables, fenced code and paragraphs. */
+export function markdownToBlocks(markdown: string): ReadonlyArray<
+  | {
+      readonly kind: "paragraph";
+      readonly namedStyleType: string;
+      readonly text: string;
+      readonly styles: ReadonlyArray<InlineMarkdownStyle>;
+      readonly list?: { readonly ordered: boolean; readonly level: number };
+      readonly code?: true;
+    }
+  | {
+      readonly kind: "table";
+      readonly rows: ReadonlyArray<
+        ReadonlyArray<{
+          readonly text: string;
+          readonly styles: ReadonlyArray<InlineMarkdownStyle>;
+        }>
+      >;
+    }
+>;
